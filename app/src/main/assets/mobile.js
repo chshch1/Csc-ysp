@@ -46,6 +46,7 @@
     listening: false,   // 听电视中 (MainActivity onStart 回前台时置 false)
     locked: false,      // 屏幕锁
     pip: false,         // 小窗模式
+    ckOpen: false,      // 回看浮层打开中: 直播页必须让出音轨 (原生 __lxCatchup 置位)
   };
   function dbg(m) {
     try { Lx.dbg.push(Date.now() % 100000 + " " + m); if (Lx.dbg.length > 40) Lx.dbg.shift(); } catch (e) {}
@@ -254,6 +255,7 @@
   function tryPlay() {
     var v = Lx.video;
     if (!v) return;
+    if (Lx.ckOpen) return;      // 回看浮层期间不许直播抢播, 否则两路声音混在一起
     v.volume = cfg.volume;
     v.muted = cfg.muted;
     var p = v.play();
@@ -327,6 +329,7 @@
     styleOfficial();
     var v = Lx.video;
     if (!v) return;
+    if (Lx.ckOpen) return;      // 回看浮层期间不续播直播
     if (Lx.userPause) return;   // 用户暂停: 尊重之
     if (v.paused && v.readyState >= 2 && v.videoWidth && (Lx._resumes || 0) < 12) {
       dbg("wkr " + Math.floor(v.currentTime));
@@ -341,6 +344,7 @@
   var wctx = wcanvas.getContext("2d");
   setInterval(function () {
     var v = Lx.video;
+    if (Lx.ckOpen) { Lx.darkCount = 0; return; }   // 回看浮层期间直播画面本就被盖住, 别误判黑帧
     if (!v || v.paused || v.readyState < 2 || !v.videoWidth) return;   // 暂停(含用户暂停)不检测
     try {
       wctx.drawImage(v, 0, 0, 48, 27);
@@ -359,11 +363,47 @@
 
   function recoverBlack() {
     Lx.darkCount = 0;
+    if (Lx.ckOpen) return;
     var v = Lx.video;
     if (v && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function(){}); }
     switchChannel(Lx.currentPid, true);   // force: 绕过同台守卫 (黑帧时同台正是"已在播")
     toast("检测到黑帧, 已自动恢复");
   }
+
+  /* ================= 回看期间让出音轨 =================
+   * 直播页自己的 3s 续播 worker、黑帧恢复、以及页面播放器都会把 pause() 顶回来,
+   * 回看浮层一开, 两路声音就混在一起 —— 这里用 ckOpen 开关统一压住,
+   * 并在打开期间持续静音 + 暂停主页面所有 video/audio。
+   */
+  function catchupGate(on) {
+    Lx.ckOpen = !!on;
+    var all = document.querySelectorAll("video,audio");
+    for (var i = 0; i < all.length; i++) {
+      var m = all[i];
+      try {
+        if (on) {
+          m.muted = true;
+          if (!m.paused) m.pause();
+        } else if (m === Lx.video) {
+          m.muted = cfg.muted;
+          m.volume = cfg.volume;
+        }
+      } catch (e) {}
+    }
+    if (!on) { dbg("catchup close -> resume"); tryPlay(); }
+    else { dbg("catchup open -> main muted"); }
+  }
+  window.__lxCatchup = catchupGate;
+
+  // 回看期间做看护: 页面播放器若自己恢复播放, 立刻再压回去
+  setInterval(function () {
+    if (!Lx.ckOpen) return;
+    var all = document.querySelectorAll("video,audio");
+    for (var i = 0; i < all.length; i++) {
+      var m = all[i];
+      try { if (!m.muted) m.muted = true; if (!m.paused) m.pause(); } catch (e) {}
+    }
+  }, 900);
 
   /* ================= 频道逻辑 (从 PC 版移植) ================= */
 

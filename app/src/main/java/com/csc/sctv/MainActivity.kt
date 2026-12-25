@@ -545,9 +545,13 @@ class MainActivity : Activity() {
                 ckBox = box
                 ckWeb = wv
 
-                // 主画面先暂停, 免得两路同时出声
+                // 主画面让出音轨: JS 侧 ckOpen 闸门 (暂停 + 静音 + 压住 3s 续播 worker),
+                // 只调 pause() 不够 —— 页面自己的续播 worker 3 秒内就会把直播顶回来
                 web.evaluateJavascript(
-                    "try{var v=document.querySelector('video');v&&v.pause()}catch(e){}", null
+                    "try{window.__lxCatchup&&window.__lxCatchup(true);" +
+                        "var a=document.querySelectorAll('video,audio');" +
+                        "for(var i=0;i<a.length;i++){a[i].muted=true;try{a[i].pause()}catch(e){}}}catch(e){}",
+                    null
                 )
                 handler.postDelayed({ hideLoadingOnce() }, 15000L)   // 兜底: 页面再慢也别一直转圈
 
@@ -575,8 +579,12 @@ class MainActivity : Activity() {
             Log.e(TAG, "closeCatchupOverlay", e)
         }
         ckWeb = null
-        // 回直播: 尝试续播, 卡住交给探针/看护
-        web.evaluateJavascript("try{document.querySelector('video').play()}catch(e){}", null)
+        // 回直播: 解除闸门(恢复 ckOpen 前的音量/静音)再续播, 卡住交给探针/看护
+        web.evaluateJavascript(
+            "try{window.__lxCatchup&&window.__lxCatchup(false);" +
+                "var v=document.querySelector('video');v&&v.play()}catch(e){}",
+            null
+        )
     }
 
     private fun buildCatchupWebView(host: FrameLayout, onReady: () -> Unit = {}): WebView {
