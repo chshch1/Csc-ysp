@@ -2425,6 +2425,14 @@
         stepVolume(volStep()); return;
       }
       if (ev === "key_85") { togglePlay(); return; }        // MEDIA_PLAY_PAUSE
+      if (ev === "key_166" || ev === "key_87") {            // CH+ / 媒体下一曲 -> 下一个频道
+        if (anyOpen || dpadFocus) { dpadMove(0, 1); return; }
+        stepChannel(chUpDelta()); showOSD(chNameOf(Lx.currentPid)); return;
+      }
+      if (ev === "key_167" || ev === "key_88") {            // CH- / 媒体上一曲 -> 上一个频道
+        if (anyOpen || dpadFocus) { dpadMove(0, -1); return; }
+        stepChannel(-chUpDelta()); showOSD(chNameOf(Lx.currentPid)); return;
+      }
       if (ev === "key_82") {                               // MENU
         if (anyOpen) closeSheet(); else openSheet("set");
         setTimeout(function () { dpadSetFocus(dpadFocusables()[0]); }, 80);

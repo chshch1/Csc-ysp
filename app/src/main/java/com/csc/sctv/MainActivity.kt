@@ -77,7 +77,11 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_VOLUME_UP,
-            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MENU
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MENU,
+            // CH+ / CH- (小米电视遥控的频道键、部分机顶盒遥控)
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
+            // 方控/遥控上的上一曲、下一曲 (比亚迪方向盘、部分蓝牙遥控)
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS
         )
     }
 
