@@ -984,7 +984,7 @@
       "min-width:14px;padding:0 4px;border-radius:8px;background:rgba(79,124,255,.55);" +
       "font-size:10px;line-height:14px;color:#fff;font-weight:500}\n" +
     /* 频道行 */
-    ".lxm-ch{display:flex;align-items:center;gap:12px;padding:13px 12px;border-radius:14px}\n" +
+    ".lxm-ch{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:12px}\n" +
     ".lxm-ch:active{background:rgba(79,124,255,.18)}\n" +
     ".lxm-ch.on{background:linear-gradient(90deg,rgba(79,124,255,.3),rgba(79,124,255,.05))}\n" +
     ".lxm-ch .lxm-ch-n{width:30px;font-size:16px;font-weight:700;color:#7d9bff;" +
@@ -993,12 +993,12 @@
       "white-space:nowrap}\n" +
     ".lxm-ch .lxm-ch-live{width:6px;height:6px;border-radius:50%;background:#ff4d5e;" +
       "box-shadow:0 0 6px #ff4d5e;flex-shrink:0}\n" +
-    ".lxm-ch .lxm-ch-fav{width:38px;height:38px;border:none;border-radius:11px;" +
+    ".lxm-ch .lxm-ch-fav{width:32px;height:32px;border:none;border-radius:11px;" +
       "background:transparent;font-size:16px;color:#6b7fae;flex-shrink:0}\n" +
     ".lxm-ch .lxm-ch-fav.on{color:#ffd25e}\n" +
     ".lxm-empty{padding:40px 20px;text-align:center;color:#6b7fae;font-size:13.5px}\n" +
     /* EPG 行 */
-    ".lxm-epgrow{display:flex;align-items:center;gap:10px;padding:12px;border-radius:13px}\n" +
+    ".lxm-epgrow{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:11px}\n" +
     ".lxm-epgrow:active{background:rgba(79,124,255,.15)}\n" +
     ".lxm-epgrow.live{background:linear-gradient(90deg,rgba(255,77,94,.18),rgba(255,77,94,.03))}\n" +
     ".lxm-epgrow.past{opacity:.45}\n" +
@@ -1017,7 +1017,7 @@
     ".lxm-epgrow .lxm-eg-res.on{background:rgba(79,124,255,.55);" +
       "border-color:rgba(79,124,255,.85);color:#fff}\n" +
     /* 预约行 */
-    ".lxm-resrow{display:flex;align-items:center;gap:10px;padding:12px;border-radius:13px}\n" +
+    ".lxm-resrow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:11px}\n" +
     ".lxm-resrow:active{background:rgba(79,124,255,.15)}\n" +
     ".lxm-resrow .lxm-rr-main{flex:1;min-width:0}\n" +
     ".lxm-resrow .lxm-rr-ch{font-size:11px;color:#7d9bff}\n" +
