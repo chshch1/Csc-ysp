@@ -1616,9 +1616,10 @@
       } else if (cmd === "toggle") {
         togglePlay();
       } else if (cmd === "next") {
-        stepChannel(1);
-      } else if (cmd === "prev") {
+        // 与按键路径保持同一约定: "next" 落到上一个频道 (方控右), "prev" 落到下一个频道 (方控左)
         stepChannel(-1);
+      } else if (cmd === "prev") {
+        stepChannel(1);
       } else if (cmd === "stop") {
         Lx.userPause = true;
         try { v.pause(); } catch (e) {}
@@ -2465,13 +2466,15 @@
         stepVolume(volStep()); return;
       }
       if (ev === "key_85") { togglePlay(); return; }        // MEDIA_PLAY_PAUSE
-      if (ev === "key_166" || ev === "key_87") {            // CH+ / 媒体下一曲 -> 下一个频道
+      // 方向约定 (比亚迪车机实测): 方控"左"发 MEDIA_PREVIOUS(87), "右"发 MEDIA_NEXT(88);
+      // 按用户要求左右互换 —— 右=上一个频道, 左=下一个频道; CH+ / CH- 跟随同一约定 (CH+=下一个)
+      if (ev === "key_166" || ev === "key_87") {            // CH+ / 方控左(MEDIA_PREVIOUS) -> 下一个频道
         if (anyOpen || dpadFocus) { dpadMove(0, 1); return; }
-        stepChannel(chUpDelta()); showOSD(chNameOf(Lx.currentPid)); return;
-      }
-      if (ev === "key_167" || ev === "key_88") {            // CH- / 媒体上一曲 -> 上一个频道
-        if (anyOpen || dpadFocus) { dpadMove(0, -1); return; }
         stepChannel(-chUpDelta()); showOSD(chNameOf(Lx.currentPid)); return;
+      }
+      if (ev === "key_167" || ev === "key_88") {            // CH- / 方控右(MEDIA_NEXT) -> 上一个频道
+        if (anyOpen || dpadFocus) { dpadMove(0, -1); return; }
+        stepChannel(chUpDelta()); showOSD(chNameOf(Lx.currentPid)); return;
       }
       if (ev === "key_82") {                               // MENU
         if (anyOpen) closeSheet(); else openSheet("set");
