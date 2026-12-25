@@ -833,6 +833,15 @@
        此 reset 置于样式表最前, 具体规则随后正常覆盖 */
     "#lxm-root button{margin:0;padding:0;box-sizing:border-box;border:none;" +
       "-webkit-appearance:none;appearance:none}\n" +
+    /* 上面的 reset 带 #lxm-root(1,0,1), 权重高于类选择器, 会把 .lxm-eg-res 的 padding/border 一起清零,
+       导致节目单里"预约"按钮塌成纯文字、和"回看"胶囊不一致 —— 这里用同为 ID 前缀的 pill 类统一盒模型 */
+    "#lxm-root .lxm-pill{box-sizing:border-box;display:inline-flex;align-items:center;" +
+      "justify-content:center;min-width:52px;padding:6px 11px;border-radius:10px;" +
+      "flex-shrink:0;background:rgba(79,124,255,.22);border:1px solid rgba(79,124,255,.45);" +
+      "color:#9db8ff;font-size:12px;line-height:16px;font-family:inherit;font-weight:400;" +
+      "letter-spacing:0;vertical-align:middle}\n" +
+    "#lxm-root .lxm-pill.on{background:rgba(79,124,255,.55);" +
+      "border-color:rgba(79,124,255,.85);color:#fff;font-weight:600}\n" +
     "#lxm-top .lxm-set svg{width:26px!important;height:26px!important;max-width:none!important;" +
       "max-height:none!important;display:block}\n" +
     "#lxm-exitdlg .lxm-exit-ic svg{width:24px!important;height:24px!important;max-width:none!important;" +
@@ -1779,8 +1788,8 @@
         '" data-pid="' + pid + '" data-s0="' + (p.s0 || 0) + '">' +
         '<span class="lxm-eg-t">' + (p.start || "--:--") + "-" + (p.end || "--:--") + '</span>' +
         '<span class="lxm-eg-n">' + (p.name || "") + '</span>' +
-        (ck ? '<span class="lxm-eg-ck">回看</span>' : "") +
-        (reservable ? '<button class="lxm-eg-res' + (reserved ? " on" : "") + '" data-res="' + (p.s0 || 0) + '">' +
+        (ck ? '<span class="lxm-eg-ck lxm-pill">回看</span>' : "") +
+        (reservable ? '<button class="lxm-eg-res lxm-pill' + (reserved ? " on" : "") + '" data-res="' + (p.s0 || 0) + '">' +
           (reserved ? "已约" : "预约") + '</button>' : "") +
         '</div>';
     });

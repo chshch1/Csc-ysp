@@ -75,7 +75,7 @@ class LxBridge(
     /* ===================== 版本 / 频道 / 状态 ===================== */
 
     @JavascriptInterface
-    fun getVersion(): String = "0.2.3"
+    fun getVersion(): String = "0.2.4"
 
     /** 内置频道表 (assets/channels.json), 原样透传给前端 */
     @JavascriptInterface
