@@ -33,6 +33,33 @@ class LxBridge(
         const val TAG = "SCTV-Bridge"
         const val STATE_FILE = "lx.state.json"
 
+        /**
+         * 可回看频道: 央视频 pid -> 央视网 tv.cctv.com/live/{slug}/ 的 slug。
+         * 央视网 2026-12 在线的频道页: cctv1~cctv8 / cctv10~cctv13 / cctv15~cctv17 /
+         * cctv5plus / cctvjilu(CCTV-9 纪录, /live/cctv9/ 已 403) / cctvchild(CCTV-14 少儿)。
+         * CGTN 系列与 4K/8K 没有对应页面, 出了也不给回看 (走 no_source)。
+         */
+        val CATCHUP_SLUGS: Map<String, String> = mapOf(
+            "600001859" to "cctv1",
+            "600001800" to "cctv2",
+            "600001801" to "cctv3",
+            "600001814" to "cctv4",
+            "600001818" to "cctv5",
+            "600001817" to "cctv5plus",
+            "600108442" to "cctv6",
+            "600004092" to "cctv7",
+            "600001803" to "cctv8",
+            "600004078" to "cctvjilu",
+            "600001805" to "cctv10",
+            "600001806" to "cctv11",
+            "600001807" to "cctv12",
+            "600001811" to "cctv13",
+            "600001809" to "cctvchild",
+            "600001815" to "cctv15",
+            "600098637" to "cctv16",
+            "600001810" to "cctv17"
+        )
+
         /** 只允许落盘的键, 防止 JS 侧任意写文件内容 */
         private val STATE_KEYS = arrayOf(
             "lastPid", "favs", "resumeLast", "res", "volume", "muted", "chUp"
@@ -48,7 +75,7 @@ class LxBridge(
     /* ===================== 版本 / 频道 / 状态 ===================== */
 
     @JavascriptInterface
-    fun getVersion(): String = "0.1.0"
+    fun getVersion(): String = "0.2.0"
 
     /** 内置频道表 (assets/channels.json), 原样透传给前端 */
     @JavascriptInterface
@@ -103,6 +130,36 @@ class LxBridge(
         Log.d(TAG, "event: $json")
         onEvent(json)
         return "{\"ok\":true}"
+    }
+
+    /* ===================== 回看 ===================== */
+
+    /** 支持回看的 pid 列表, 前端据此决定 EPG 过去节目是否显示"回看" */
+    @JavascriptInterface
+    fun catchup_pids(): String = JSONArray(CATCHUP_SLUGS.keys.toList()).toString()
+
+    /**
+     * 打开回看页 (央视网官方时移页)。
+     * 入参: {"pid":"600001859","name":"CCTV-1 综合"}
+     * 返回: {"ok":true} / {"ok":false,"why":"no_source"}
+     */
+    @JavascriptInterface
+    fun open_catchup(json: String): String {
+        val act = activity() ?: return "{\"ok\":false,\"why\":\"no_activity\"}"
+        return try {
+            val o = JSONObject(json)
+            val pid = o.optString("pid", "")
+            val name = o.optString("name", "")
+            val slug = CATCHUP_SLUGS[pid] ?: return "{\"ok\":false,\"why\":\"no_source\"}"
+            val i = android.content.Intent(act, CatchupActivity::class.java)
+            i.putExtra(CatchupActivity.EXTRA_SLUG, slug)
+            i.putExtra(CatchupActivity.EXTRA_TITLE, name)
+            act.startActivity(i)
+            "{\"ok\":true}"
+        } catch (e: Exception) {
+            Log.e(TAG, "open_catchup", e)
+            "{\"ok\":false,\"why\":\"error\"}"
+        }
     }
 
     /* ===================== 屏幕 / 音量 ===================== */

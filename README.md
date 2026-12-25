@@ -6,7 +6,7 @@
 - 应用名：舒畅电视
 - 英文名：Sctv
 - 包名：`com.csc.sctv`
-- 版本：v0.1.0（versionCode 1）
+- 版本：v0.2.0（versionCode 2）
 
 ## 功能一览
 
@@ -15,6 +15,7 @@
 | 频道 | 内置 56 个（18 央视 / 6 CGTN / 32 卫视），运行时从官网侧栏补齐新频道并过滤付费频道 |
 | 节目单 | 官方 EPG 接口 protobuf 解析，今天 / 明天 / 未来 5 天 / 预约四个 Tab |
 | 预约 | 开播前 60 秒横幅提醒，到点自动跳台，双写本地与原生 |
+| 回看 | 央视 18 路：EPG 里过去的节目点开 → 内嵌央视网官方时移页（7 天），由官方页面自己签名取流；卫视暂无回看源 |
 | 收藏 | 频道星标收藏，独立分类 |
 | 手机手势 | 三区分区、竖滑亮度/音量/切台、双击换台/暂停、两指静音、屏幕锁 |
 | 电视遥控 | 上下切台、左右音量、OK 频道列表、MENU 设置、数字键组合选台、焦点框导航 |
@@ -28,11 +29,13 @@
 ```
 MainActivity (壳)     加载官方页 / 桌面 UA / 屏蔽统计域 / 黑幕 / 探针自愈 / 按键分发
       │
+CatchupActivity       回看页：内嵌 tv.cctv.com 官方直播页（时移尺子/节目单由官方页面提供）
+      │
 WebView 官方页        get_live_info 鉴权 → playurl → CMG 解密 → Hls + MSE
       │
 注入层 (assets)       lx_shim.js 桥协议适配 + mobile.js 自绘 UI 与全部交互
       │
-LxBridge             14 个 @JavascriptInterface 方法（状态/音量/亮度/端别/小窗/听电视/退出）
+LxBridge             19 个 @JavascriptInterface 方法（状态/音量/亮度/端别/小窗/听电视/退出）
       │
 ListenService        前台通知 + MediaSession + WakeLock
 ```
@@ -99,7 +102,8 @@ app/src/main/
 ├── java/com/csc/sctv/
 │   ├── LxApp.kt                # WebView 预初始化
 │   ├── MainActivity.kt         # 加载 / 注入 / 探针自愈 / 按键 / 黑幕
-│   ├── LxBridge.kt             # JS 桥 + 状态持久化
+│   ├── LxBridge.kt             # JS 桥 + 状态持久化 + 回看频道表
+│   ├── CatchupActivity.kt      # 回看页（内嵌央视网时移页）
 │   └── ListenService.kt        # 听电视前台服务
 ├── assets/
 │   ├── lx_shim.js              # pywebview.api → LxBridge(JSON)
@@ -126,6 +130,8 @@ app/src/main/
 - 完全依赖央视频官方页面结构，官网改版需同步调整 `mobile.js` 选择器与 EPG 接口。
 - 频道 pid 为内置常量，新增频道靠运行时收割补齐。
 - 原生探针最多 200 次（约 10 分钟），之后仅靠页面自身与黑帧看门狗。
+- 回看只覆盖央视 18 路（央视网有官方时移页的频道）；卫视/ CGTN 无第三方可用的回看通道，点击提示"暂无回看源"。
+- 回看依赖央视网页面结构，且页面为桌面版布局，遥控器操作不如触摸顺手（车机屏建议直接点）。
 - 不内置、不缓存任何节目内容；无自动更新。
 
 ## 免责声明

@@ -40,6 +40,7 @@
   var Lx = window.__lxCctv = {
     video: null, currentPid: "", channels: [],
     playUrl: "", epg: { cache: {}, _day: 0 },
+    catchup: [],        // 可回看的 pid 列表 (原生 CATCHUP_SLUGS, 目前仅央视 18 路)
     dbg: [], darkCount: 0,
     isTV: false,        // UiModeManager TELEVISION (遥控器端: 关手势/听电视/小窗/锁)
     listening: false,   // 听电视中 (MainActivity onStart 回前台时置 false)
@@ -373,6 +374,20 @@
   function chNameOf(pid) {
     var ch = Lx.channels.find(function (c) { return c.pid === pid; });
     return ch ? ch.name : (pid ? "频道 " + pid : "");
+  }
+
+  /* ---- 回看 (央视网官方时移页, 由 CatchupActivity 承载) ---- */
+  function canCatchup(pid) {
+    return (Lx.catchup || []).indexOf(pid) >= 0;
+  }
+  function openCatchup(pid) {
+    var api = pyApi();
+    if (!api || !api.open_catchup) { toast("当前版本不支持回看"); return; }
+    try {
+      api.open_catchup(JSON.stringify({ pid: pid, name: chNameOf(pid) })).then(function (r) {
+        if (!r || !r.ok) toast("该频道暂无回看源");
+      }).catch(function () { toast("回看页打开失败"); });
+    } catch (e) { toast("回看页打开失败"); }
   }
   function chNumLabel() {
     var idx = Lx.channels.findIndex(function (c) { return c.pid === Lx.currentPid; });
@@ -933,6 +948,10 @@
     ".lxm-epgrow:active{background:rgba(79,124,255,.15)}\n" +
     ".lxm-epgrow.live{background:linear-gradient(90deg,rgba(255,77,94,.18),rgba(255,77,94,.03))}\n" +
     ".lxm-epgrow.past{opacity:.45}\n" +
+    ".lxm-epgrow.past.ck{opacity:.82}\n" +
+    ".lxm-epgrow .lxm-eg-ck{padding:6px 11px;border-radius:10px;flex-shrink:0;" +
+      "background:rgba(79,124,255,.22);border:1px solid rgba(79,124,255,.45);" +
+      "color:#9db8ff;font-size:12px}\n" +
     ".lxm-epgrow .lxm-eg-t{width:88px;flex-shrink:0;font-size:11.5px;color:#7d9bff;" +
       "font-family:Consolas,monospace}\n" +
     ".lxm-epgrow .lxm-eg-n{flex:1;font-size:14px;color:#e8eefc;overflow:hidden;text-overflow:ellipsis;" +
@@ -1749,9 +1768,12 @@
       if (live && hs < 0) hs = k;
       var reservable = !past && p.s0 && p.name;
       var reserved = reservable && resHas(pid, p.s0);
-      h += '<div class="lxm-epgrow ' + (live ? "live" : (past ? "past" : "")) + '" data-pid="' + pid + '" data-s0="' + (p.s0 || 0) + '">' +
+      var ck = past && canCatchup(pid);
+      h += '<div class="lxm-epgrow ' + (live ? "live" : (past ? "past" : "")) + (ck ? " ck" : "") +
+        '" data-pid="' + pid + '" data-s0="' + (p.s0 || 0) + '">' +
         '<span class="lxm-eg-t">' + (p.start || "--:--") + "-" + (p.end || "--:--") + '</span>' +
         '<span class="lxm-eg-n">' + (p.name || "") + '</span>' +
+        (ck ? '<span class="lxm-eg-ck">回看</span>' : "") +
         (reservable ? '<button class="lxm-eg-res' + (reserved ? " on" : "") + '" data-res="' + (p.s0 || 0) + '">' +
           (reserved ? "已约" : "预约") + '</button>' : "") +
         '</div>';
@@ -1827,6 +1849,11 @@
         return;
       }
       var row2 = e.target.closest(".lxm-epgrow");
+      if (row2 && row2.classList.contains("past")) {
+        if (row2.classList.contains("ck")) openCatchup(row2.dataset.pid);
+        else toast("该频道暂无回看源");
+        return;
+      }
       if (row2 && row2.classList.contains("live")) {
         switchChannel(row2.dataset.pid);
         closeSheet();
@@ -2167,6 +2194,16 @@
         Lx.channels = chs.filter(function (c) {
           return c.category !== "付费" && !isPayChannel(c.name || "") && !isPayChannel(c.official || "");
         });
+        // 回看频道表: 原生侧给 (央视网有官方时移页的 18 路), 卫视不在此列
+        var apiCk = pyApi();
+        if (apiCk && apiCk.catchup_pids) {
+          try {
+            apiCk.catchup_pids().then(function (pl) {
+              if (Array.isArray(pl)) Lx.catchup = pl;
+              if (M.sheet === "epg") renderEpgSheet();
+            });
+          } catch (e) {}
+        }
         var m = location.href.match(/pid=(\d+)/);
         var urlPid = m ? m[1] : "";
         Lx.currentPid = urlPid || (chs[0] && chs[0].pid || "");

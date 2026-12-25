@@ -44,6 +44,9 @@
     restart_app: function () { return call("restart_app", []); },
     exit_app: function () { return call("exit_app", []); },
     request_notif_perm: function () { return call("request_notif_perm", []); },
+    /* 回看: 央视网官方时移页 (仅央视 18 路, 卫视无回看源) */
+    catchup_pids: function () { return call("catchup_pids", []); },
+    open_catchup: function (j) { return call("open_catchup", [String(j)]); },
   };
 
   Object.defineProperty(window, "pywebview", {
