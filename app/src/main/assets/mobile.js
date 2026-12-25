@@ -3,7 +3,7 @@
  *   官方页 = 解密引擎 (CMG WASM + MSE), 本文件只做 UI/交互/EPG/收藏/预约。
  * 移动端交互 (三区点击 + 分区竖滑手势, TV 遥控器端手势/听电视/小窗关闭):
  *   - 单击右 1/3 屏 = 频道列表浮窗 (右缘滑入)
- *   - 单击左 1/3 屏 = 节目单浮窗 (左缘滑入)
+ *   - 单击左 1/3 屏 = 频道列表浮窗 (左缘滑入)
  *   - 单击中央 1/3 = 媒体控制浮窗 (顶栏: 锁屏 / 听电视 / 收藏 / 设置)
  *   - 双击左半 = 上一台 · 双击右半 = 下一台 · 双击中央 = 暂停/播放
  *   - 竖滑分区: 左=亮度 · 中=音量(系统) · 右=切台(一次性)
@@ -1203,14 +1203,14 @@
       '<div class="lxm-rc-bar" id="lxm-rc-bar"></div>' });
     root.appendChild(rescard);
 
-    // 侧边浮窗: 频道 (右, 3 Tab: 央视/卫视/收藏)
-    var chSheet = el("div", { class: "lxm-side right", id: "lxm-ch-sheet", html:
+    // 侧边浮窗: 频道 (左, 3 Tab: 央视/卫视/收藏)
+    var chSheet = el("div", { class: "lxm-side left", id: "lxm-ch-sheet", html:
       '<div class="lxm-tabs" id="lxm-cats"></div>' +
       '<div class="lxm-sh-body" id="lxm-ch-body"></div>' });
     root.appendChild(chSheet);
 
-    // 侧边浮窗: EPG (左, Tab: 今天/明天/周X/预约)
-    var epgSheet = el("div", { class: "lxm-side left", id: "lxm-epg-sheet", html:
+    // 侧边浮窗: EPG (右, Tab: 今天/明天/周X/预约)
+    var epgSheet = el("div", { class: "lxm-side right", id: "lxm-epg-sheet", html:
       '<div class="lxm-tabs" id="lxm-epgtabs"></div>' +
       '<div class="lxm-sh-body" id="lxm-epg-body"></div>' });
     root.appendChild(epgSheet);
@@ -1230,7 +1230,7 @@
           '<div class="lxm-fit" id="lxm-s-chdir">' +
           '<button data-v="prev" id="lxm-chdir-prev">上一台</button>' +
           '<button data-v="next" id="lxm-chdir-next">下一台</button></div></div>' +
-        '<div class="lxm-set-tip">手势: 点左屏=节目单 · 点右屏=频道<br>' +
+        '<div class="lxm-set-tip">手势: 点左屏=频道 · 点右屏=节目单<br>' +
           '点中间=顶栏 · 双击左右=切台 · 双击中间=暂停<br>' +
           '竖滑: 左=亮度 · 中=音量 · 右=切台 · 两指点=静音<br>' +
           '返回键呼出 听电视/小窗/设置/重启/退出</div>' +
@@ -2082,10 +2082,10 @@
       setTimeout(function () {
         if (lastTap && Date.now() - lastTap >= 300) {
           lastTap = 0;
-          // 单击三区: 左=节目单 右=频道 中=控制
+          // 单击三区: 左=频道 右=节目单 中=控制 (与面板所在侧一致)
           dbg("gesture: tap " + zone);
-          if (zone === "L") ctrlVisible() ? hideCtrl() : openSheet("epg");
-          else if (zone === "R") ctrlVisible() ? hideCtrl() : openSheet("ch");
+          if (zone === "L") ctrlVisible() ? hideCtrl() : openSheet("ch");
+          else if (zone === "R") ctrlVisible() ? hideCtrl() : openSheet("epg");
           else { closeSheet(); ctrlVisible() ? hideCtrl() : showCtrl(); }
         }
       }, 310);
