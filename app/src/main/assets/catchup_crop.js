@@ -56,7 +56,8 @@
         "background:rgba(20,30,56,.88);color:#9db8ff;font-size:13px;line-height:1;" +
         "border:1px solid rgba(79,124,255,.45);cursor:pointer;user-select:none}",
       "#sctv-ck-btn:active{background:rgba(79,124,255,.35)}",
-      "#sctv-ck-panel{position:fixed;right:0;top:0;height:100vh;width:min(420px,42vw);z-index:100010;" +
+      "#sctv-ck-panel{position:fixed;right:0;top:0;height:100vh;width:420px;max-width:42vw;z-index:100010;" +
+      "width:min(420px,42vw);" +
         "background:rgba(8,12,24,.97);border-left:1px solid rgba(79,124,255,.25);" +
         "box-sizing:border-box;overflow-y:auto;padding:0 10px 16px;font-family:inherit}",
       "#sctv-ck-head{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;" +

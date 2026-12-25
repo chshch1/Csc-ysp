@@ -88,7 +88,7 @@
     }
     var st = el("style", { id: "lx-bootmask-style" });
     st.textContent =
-      "#lx-bootmask{position:fixed;inset:0;z-index:2147483003;display:flex;flex-direction:column;" +
+      "#lx-bootmask{position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483003;display:flex;flex-direction:column;" +
       "align-items:center;justify-content:center;gap:18px;" +
       "background:rgba(10,14,26,.55);" +
       "-webkit-backdrop-filter:blur(28px) saturate(1.4) brightness(.85);" +
@@ -825,7 +825,7 @@
   var Mx = { sheet: null };   // sheet: 当前打开的抽屉 ("ch"|"epg"|null)
 
   var CSS =
-    "#lxm-root{position:fixed;inset:0;z-index:2147483002;background:transparent;" +
+    "#lxm-root{position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483002;background:transparent;" +
       "overflow:hidden;user-select:none;-webkit-user-select:none;" +
       "touch-action:none;font-family:system-ui,-apple-system,sans-serif}\n" +
     /* 防官方页 CSS 污染: 页面 button reset (padding 等) 会把 38px 按钮内容区挤到 ~6px,
@@ -914,7 +914,8 @@
     /* 侧边浮窗壳 (频道右滑入 / EPG 左滑入, 全毛玻璃) */
     /* 注意: backdrop-filter/visibility 仅在 .open 时启用 —— 关闭态离屏模糊会持续
        采样全屏导致官方页渲染伪影/布局变形 (2026-09-17 修复) */
-    ".lxm-side{position:absolute;top:0;bottom:0;width:min(52vw,440px);" +
+    ".lxm-side{position:absolute;top:0;bottom:0;width:52vw;max-width:440px;" +
+      "width:min(52vw,440px);" +
       "background:rgba(14,20,38,.60);" +
       "display:flex;flex-direction:column;z-index:10;visibility:hidden;" +
       "transition:transform .26s cubic-bezier(.32,.72,.33,1),visibility 0s linear .26s}\n" +
@@ -988,7 +989,8 @@
       "background:rgba(40,55,95,.4);color:#ff8a94;font-size:15px;flex-shrink:0}\n" +
     /* 预约提醒横幅 (时间到弹出, 自动跳转) */
     "#lxm-rescard{position:absolute;left:50%;top:calc(18px + env(safe-area-inset-top));" +
-      "transform:translate(-50%,-16px);width:min(92vw,420px);padding:13px 16px;" +
+      "transform:translate(-50%,-16px);width:92vw;max-width:420px;padding:13px 16px;" +
+      "width:min(92vw,420px);" +
       "background:rgba(16,22,40,.68);border:1px solid rgba(140,170,255,.26);" +
       "border-radius:20px;backdrop-filter:blur(30px) saturate(1.6);" +
       "-webkit-backdrop-filter:blur(30px) saturate(1.6);" +
@@ -1039,7 +1041,7 @@
     ".lxm-tab2.lxm-focus{background:rgba(79,124,255,.55);color:#fff}\n" +
     ".lxm-ch.lxm-focus{background:rgba(79,124,255,.22)}\n" +
     /* 屏幕锁: 全屏透明层吞手势, 视觉面板退化为左上角小锁 pill (不挡画面中央) */
-    "#lxm-lock{position:absolute;inset:0;z-index:40;display:none;background:transparent}\n" +
+    "#lxm-lock{position:absolute;top:0;left:0;right:0;bottom:0;z-index:40;display:none;background:transparent}\n" +
     "#lxm-lock.show{display:block}\n" +
     "#lxm-lock .lxm-lock-pill{position:absolute;left:14px;top:calc(14px + env(safe-area-inset-top));" +
       "display:flex;align-items:center;gap:9px;padding:9px 14px;border-radius:19px;" +
@@ -1052,7 +1054,8 @@
     "@keyframes lxmPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}\n" +
     /* 分区手势 OSD (亮度/音量档位, 水平条) */
     "#lxm-zoneosd{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);" +
-      "width:min(52vw,300px);padding:16px 20px;border-radius:18px;display:flex;flex-direction:column;" +
+      "width:52vw;max-width:300px;padding:16px 20px;border-radius:18px;display:flex;flex-direction:column;" +
+      "width:min(52vw,300px);" +
       "gap:10px;align-items:center;z-index:22;opacity:0;pointer-events:none;transition:opacity .15s;" +
       "background:rgba(12,17,30,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);" +
       "border:1px solid rgba(140,170,255,.22)}\n" +
