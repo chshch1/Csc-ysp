@@ -466,8 +466,49 @@ class MainActivity : Activity() {
                     isClickable = true          // 吃掉点击, 别让事件漏到下面的直播页
                     setOnClickListener { }
                 }
-                val wv = buildCatchupWebView(box)
+                // 加载遮罩: 换台时页面里那层"XX 加载中…"在回看浮层里被 WebView 盖住了,
+                // 央视网时移页要现拉页面+解密, 没有反馈会像卡死 —— 这里补同款遮罩, 页面就绪后淡出
+                val loading = FrameLayout(this).apply {
+                    setBackgroundColor(Color.parseColor("#E6080B14"))
+                    isClickable = true
+                }
+                loading.addView(ProgressBar(this@MainActivity).apply {
+                    indeterminateTintList = android.content.res.ColorStateList.valueOf(
+                        Color.parseColor("#7DA2FF")
+                    )
+                }, FrameLayout.LayoutParams(dpPx(44), dpPx(44), android.view.Gravity.CENTER).apply {
+                    topMargin = -dpPx(28)
+                })
+                loading.addView(TextView(this@MainActivity).apply {
+                    text = "$title 加载中…"
+                    textSize = 15f
+                    setTextColor(Color.parseColor("#E8EEFF"))
+                    gravity = android.view.Gravity.CENTER
+                }, FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER).apply {
+                    topMargin = dpPx(34)
+                })
+                loading.addView(TextView(this@MainActivity).apply {
+                    text = "回看页面需要几秒, 请稍候"
+                    textSize = 11.5f
+                    setTextColor(Color.parseColor("#9DB4E8"))
+                    gravity = android.view.Gravity.CENTER
+                }, FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER).apply {
+                    topMargin = dpPx(72)
+                })
+
+                val hideLoading = {
+                    if (loading.parent != null) {
+                        loading.animate().cancel()
+                        loading.animate().alpha(0f).setDuration(320L).withEndAction {
+                            try { box.removeView(loading) } catch (e: Exception) { }
+                        }.start()
+                    }
+                }
+                val hideLoadingOnce = { if (loading.parent != null) hideLoading() }
+
+                val wv = buildCatchupWebView(box) { hideLoadingOnce() }
                 box.addView(wv, FrameLayout.LayoutParams(-1, -1))
+                box.addView(loading, FrameLayout.LayoutParams(-1, -1))
 
                 val tip = TextView(this).apply {
                     text = "回看 · $title　｜　右上「节目单」选时段，返回键退出"
@@ -508,6 +549,8 @@ class MainActivity : Activity() {
                 web.evaluateJavascript(
                     "try{var v=document.querySelector('video');v&&v.pause()}catch(e){}", null
                 )
+                handler.postDelayed({ hideLoadingOnce() }, 15000L)   // 兜底: 页面再慢也别一直转圈
+
                 val url = "https://tv.cctv.com/live/$slug/"
                 Log.i(TAG, "catchup overlay load $url")
                 wv.loadUrl(url)
@@ -536,7 +579,7 @@ class MainActivity : Activity() {
         web.evaluateJavascript("try{document.querySelector('video').play()}catch(e){}", null)
     }
 
-    private fun buildCatchupWebView(host: FrameLayout): WebView {
+    private fun buildCatchupWebView(host: FrameLayout, onReady: () -> Unit = {}): WebView {
         val w = WebView(this)
         with(w.settings) {
             javaScriptEnabled = true
@@ -571,6 +614,8 @@ class MainActivity : Activity() {
                 Log.i(TAG, "catchup page finished: $url")
                 // 深度裁剪: 只留播放器+时移尺, 右上角换成自绘"节目单"
                 view?.evaluateJavascript(asset("catchup_crop.js"), null)
+                // 裁剪脚本跑完再撤遮罩, 避免露出未经裁剪的官方页
+                handler.postDelayed({ onReady() }, 500L)
             }
         }
 
