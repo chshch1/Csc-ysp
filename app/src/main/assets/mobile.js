@@ -957,9 +957,11 @@
     ".lxm-epgrow .lxm-eg-n{flex:1;font-size:14px;color:#e8eefc;overflow:hidden;text-overflow:ellipsis;" +
       "white-space:nowrap}\n" +
     ".lxm-epgrow.live .lxm-eg-n{color:#ffb3bb}\n" +
-    ".lxm-epgrow .lxm-eg-res{padding:6px 11px;border-radius:10px;border:none;" +
-      "background:rgba(79,124,255,.3);color:#9db4e8;font-size:12px;flex-shrink:0}\n" +
-    ".lxm-epgrow .lxm-eg-res.on{background:rgba(79,124,255,.6);color:#fff}\n" +
+    ".lxm-epgrow .lxm-eg-res{padding:6px 11px;border-radius:10px;flex-shrink:0;" +
+      "background:rgba(79,124,255,.22);border:1px solid rgba(79,124,255,.45);" +
+      "color:#9db8ff;font-size:12px}\n" +
+    ".lxm-epgrow .lxm-eg-res.on{background:rgba(79,124,255,.55);" +
+      "border-color:rgba(79,124,255,.85);color:#fff}\n" +
     /* 预约行 */
     ".lxm-resrow{display:flex;align-items:center;gap:10px;padding:12px;border-radius:13px}\n" +
     ".lxm-resrow:active{background:rgba(79,124,255,.15)}\n" +

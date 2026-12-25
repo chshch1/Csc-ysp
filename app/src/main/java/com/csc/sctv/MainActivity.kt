@@ -466,7 +466,7 @@ class MainActivity : Activity() {
                 box.addView(wv, FrameLayout.LayoutParams(-1, -1))
 
                 val tip = TextView(this).apply {
-                    text = "回看 · $title　｜　拖动时间轴选时段"
+                    text = "回看 · $title　｜　右上「节目单」选时段，返回键退出"
                     textSize = 12.5f
                     setTextColor(Color.parseColor("#E6ECFF"))
                     setBackgroundColor(Color.parseColor("#B3000000"))
@@ -565,6 +565,8 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 Log.i(TAG, "catchup page finished: $url")
+                // 深度裁剪: 只留播放器+时移尺, 右上角换成自绘"节目单"
+                view?.evaluateJavascript(asset("catchup_crop.js"), null)
             }
         }
 
