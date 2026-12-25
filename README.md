@@ -61,6 +61,36 @@ keyPassword=******
 ./gradlew :app:assembleRelease      # 自动读取上面的配置签名
 ```
 
+## 持续集成
+
+`.github/workflows/build-apk.yml`：**只出 APK，不跑测试、不发版流水线**。
+
+| 触发 | 行为 |
+|---|---|
+| push `main`（改代码，忽略 md/docs） | 构建 release 包，产物留在 Actions Artifacts（14 天） |
+| 手动 `workflow_dispatch` | 同上，随时可点 |
+| push tag `v*` | 构建并自动把 `Sctv-v<版本>.apk` + `.sha256` 挂到对应 Release（没有则新建） |
+
+签名证书不进仓库，走 Actions Secrets：
+
+| Secret | 内容 |
+|---|---|
+| `KEYSTORE_BASE64` | `base64 -w0 sctv-release.jks` 的单行结果 |
+| `KEYSTORE_PASSWORD` | keystore 口令 |
+| `KEY_ALIAS` | `sctv` |
+| `KEY_PASSWORD` | key 口令 |
+
+配置命令：
+
+```bash
+base64 -w0 sctv-release.jks | gh secret set KEYSTORE_BASE64
+gh secret set KEYSTORE_PASSWORD --body '******'
+gh secret set KEY_ALIAS --body 'sctv'
+gh secret set KEY_PASSWORD --body '******'
+```
+
+工作流里把证书解码到 `$RUNNER_TEMP`，再生成 `keystore.properties` 供 `assembleRelease` 使用；仓库只保留这份说明，不保留任何证书文件。
+
 ## 目录
 
 ```
