@@ -1,89 +1,193 @@
-# 舒畅电视 Sctv
+<div align="center">
 
-央视 / 卫视直播的轻客户端：**官方央视频 TV 网页负责鉴权与 CMG 解密解码，本 App 只做壳 + 注入 UI**。
-包体约 1 MB，手机、平板、电视盒子、车机通用（横屏）。
+<img src="app/src/main/res/drawable/tv_banner.png" width="160" height="90" alt="Sctv Banner" />
 
-- 应用名：舒畅电视
-- 英文名：Sctv
-- 包名：`com.csc.sctv`
-- 版本：v0.2.2（versionCode 4）
+# 舒畅电视 · Sctv
 
-## 功能一览
+<p align="center">
+  <strong>央视 / 卫视直播轻客户端 · 官方网页套壳 + 注入式遥控 UI</strong>
+</p>
 
-| 模块 | 说明 |
-|---|---|
-| 频道 | 内置 56 个（18 央视 / 6 CGTN / 32 卫视），运行时从官网侧栏补齐新频道并过滤付费频道 |
-| 节目单 | 官方 EPG 接口 protobuf 解析，今天 / 明天 / 未来 5 天 / 预约四个 Tab |
-| 预约 | 开播前 60 秒横幅提醒，到点自动跳台，双写本地与原生 |
-| 回看 | 央视 18 路：EPG 里过去的节目点开 → 内嵌央视网官方时移页（7 天）。页面经深度裁剪：只留播放器+时移尺，页头/导航/广告/右侧频道列表/分享条/画中画全部去掉，右上「节目单」抽屉承接过去节目 |
-| 收藏 | 频道星标收藏，独立分类 |
-| 手机手势 | 三区分区、竖滑亮度/音量/切台、双击换台/暂停、两指静音、屏幕锁 |
-| 电视遥控 | 上下切台、左右音量、OK 频道列表、MENU 设置、数字键组合选台、焦点框导航 |
-| 画质 | 首帧后锁最高码率；可选 `contain` / `cover` 画面模式 |
-| 听电视 | 前台服务 + MediaSession，通知栏/锁屏/车机方控可控，息屏续播 |
-| 小窗 | 系统画中画，退出 PiP 自动恢复全屏 UI |
-| 自愈 | 黑帧看门狗 + 原生探针 + 导航看护 + 渲染进程重建，四层兜底 |
+<p align="center">
+  <a href="https://github.com/chshch1/Csc-ysp/releases/latest">
+    <img src="https://img.shields.io/github/v/release/chshch1/Csc-ysp?label=Release&color=006874&logo=github&style=flat" alt="Release" />
+  </a>
+  <a href="https://developer.android.com">
+    <img src="https://img.shields.io/badge/Platform-Android%206%2B-3DDC84?style=flat&logo=android" alt="Android" />
+  </a>
+  <a href="https://kotlinlang.org">
+    <img src="https://img.shields.io/badge/Kotlin-1.9.24-7F52FF?style=flat&logo=kotlin" alt="Kotlin" />
+  </a>
+  <a href="https://github.com/chshch1/Csc-ysp/blob/main/LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-E91E63?style=flat" alt="License" />
+  </a>
+</p>
 
-## 架构
+</div>
 
+---
+
+## 📖 项目简介
+
+**舒畅电视（Sctv）** 是一个面向 **Android TV / 电视盒子 / 车机 / 手机** 的央视与卫视直播客户端。它不自己实现播放器，也不碰鉴权与解密：**官方央视频 TV 网页负责 `get_live_info` 鉴权、`playurl` 取流、CMG 解密与 MSE 解码，本 App 只提供外壳与一层注入式自绘 UI**，所以包体只有 ~1 MB，官网改版时页面逻辑自动跟着更新。
+
+- **Kotlin + 原生 WebView**，零 AndroidX、零 Compose；minSdk 23、targetSdk 34，从 Android 6 的老盒子到 Android 14 车机都能装。
+- **注入层全部用原生 DOM 写**（`mobile.js`）：频道面板、EPG 节目单、预约、回看、收藏、手势、遥控焦点、各类遮罩，都不依赖网页自己的按钮。
+- **四层自愈**：黑帧看门狗 + 原生探针 + 导航看护 + 渲染进程重建，卡死 / 白屏能自己爬回来。
+- **遥控优先**：方向键、OK、返回、菜单、数字键、CH+/CH-、上一曲/下一曲全部映射到自绘 UI，不是「拿光标去够网页按钮」。
+
+---
+
+## 🆕 v0.2.7 更新要点
+
+- **回看补上加载遮罩**：换台时页面里有「CCTV-x 加载中…」毛玻璃遮罩，回看是原生盖的一层 WebView 把它挡在下面，点下去几秒黑屏像没反应。现在回看浮层自带同款遮罩（转圈 + 频道名 + 「需要几秒，请稍候」），`onPageFinished` → 注入裁剪脚本 → 再等 500ms 淡出，不会闪一眼未裁剪的官方页；15 秒兜底强撤。
+- **v0.2.6 遥控补齐**：`CH+ / CH-`（166/167）、`上一曲 / 下一曲`（MEDIA_PREVIOUS/NEXT）映射为切台；补 Android TV 桌面 **banner**（应用级 + 活动级），小米电视桌面不再拉方图标。
+- **v0.2.5 老内核兼容**：三处 `inset:0` 展开成 `top/left/right/bottom`（WebView 87 以下不认 `inset`，浮层算不出宽高，表现就是打开后只剩视频没有按钮）；`width:min()` 前面加 `vw + max-width` 兜底（79 以下忽略 `min()`）。
+- **v0.2.4 胶囊统一**：节目单「预约」按钮被全局 `#lxm-root button{padding:0;border:none}` 的 reset 吃掉盒模型，塌成 24×17 纯文字。改用 ID 前缀的 `#lxm-root .lxm-pill`（权重 1,1,0 稳压 reset），「回看 / 预约 / 已约」实测同为 52×30。
+- **v0.2.3 排版收口**：EPG 日期并到标题右侧（`今天 12/25`）、「预约」文字在按钮内居中（角标绝对定位）、频道分类台数移到右侧（`央视 24 台`），少占一行高度。
+
+## ✨ 功能
+
+### 频道与节目单
+
+- **56 路内置频道**：18 央视 / 6 CGTN / 32 卫视（`assets/channels.json`），运行时从官网侧栏收割补充，并过滤付费频道。
+- **EPG 节目单**：官方 EPG 接口 protobuf 解析，今天 / 明天 / 未来 5 天 / 预约四个 tab；当前节目高亮，过去节目可回看，未来节目可预约。
+- **数字键直达**：1.6 秒内组合输入台号（如 `0` `5` → 第 5 台）。
+- **分类与收藏**：央视 / 卫视 / 收藏三个分类，台数直接显示在分类右侧；收藏星标双写本地。
+
+### 回看
+
+- **央视 18 路**：EPG 里过去的节目 → 应用内盖一层央视网官方时移页（7 天回看），不新开 Activity（独立页面初始化异常会把进程带走，用户反馈「点回看自动退出」后改成浮层）。
+- **深度裁剪**：`catchup_crop.js` 用面包屑法只保留 `.jiemuguanwang18950_zhibo_ind01` 那条 DOM 链（实测隐藏 59 个节点，页头 / 页脚 / 导航 / 二维码 / 右侧频道列表全清），`.video_left` 居中 + `#player` 按 `min(vw/w, vh/h)` 等比 `zoom`。
+- **自绘「节目单」抽屉**：数据取自页面 `#jiemu li`，点击触发原 `a.btn.click()` 切时段；2.5s 轮询 + `MutationObserver` 抗播放器重建，自建节点标 `data-sctv-own` 避免被自家裁剪逻辑隐藏。
+- **卫视 / CGTN 无回看源**：第三方拿不到可用时移通道（央视频 App 的 7 天回看走 JCE 私有协议，第三方请求返回空结构；央视网 `vdn` 接口要页面内 `setH5Str` 生成的 `tsp` 签名），点击提示「暂无回看源」。
+
+### 预约
+
+- 开播前 60 秒横幅提醒（带「去观看」），到点自动跳台；预约表本地与原生双写，节目单右上角显示条数角标。
+
+### 操作方式
+
+| 场景 | 手机 / 平板 | 电视遥控 / 车机 |
+| :--- | :--- | :--- |
+| 换台 | 上下滑 / 频道面板 | 上 / 下、`CH+ / CH-`、上一曲 / 下一曲 |
+| 音量与亮度 | 左半屏竖滑亮度、右半屏竖滑音量 | 左 / 右、音量键 |
+| 暂停 | 双击画面、两指静音 | OK（控制条）、播放暂停键 |
+| 面板 | 点按顶栏 / 侧滑 | OK 开频道列表、MENU 开设置、返回逐层退出 |
+| 选台 | 数字键盘 | 数字键 1.6 秒组合 |
+
+### 遥控器按键映射
+
+| 按键 | 无浮层 | 有浮层（频道 / 节目单 / 设置） |
+| :--- | :--- | :--- |
+| 上 / 下 | 切台（带台标 OSD） | 焦点上下移动 |
+| 左 / 右 | 音量 | 焦点左右；焦点在 tab 上时切分类 |
+| OK / 回车 | 打开频道列表 | 激活焦点（切台、回看、预约） |
+| 返回 | 清焦点 → 退出对话框 → 退出 | 清焦点 → 关浮层 |
+| 菜单（三横线） | 设置面板 | 关浮层 |
+| 数字 0-9 | 输台号直达 | 同左 |
+| CH+ / 下一曲 | 下一个频道 | 焦点下移 |
+| CH- / 上一曲 | 上一个频道 | 焦点上移 |
+| 播放暂停 / 音量+− | 播放暂停、系统音量 | 同左 |
+
+语音键（小米遥控语音键、比亚迪「小迪」）与主页键不接管：前者是厂商私有入口，后者交回系统回桌面。
+
+### 画面与音频
+
+- **画质**：首帧后锁最高码率；可选 `contain`（完整）/ `cover`（铺满）。
+- **听电视**：前台服务 + MediaSession + WakeLock，通知栏 / 锁屏 / 车机方控可控，息屏续播。
+- **小窗**：系统画中画（Android 8+），退出 PiP 自动恢复全屏 UI。
+
+### 自愈与排障
+
+- **黑帧看门狗**：定时截图取亮度，连续黑帧触发重载。
+- **原生探针**：读页面 `video.currentTime` 判断是否真在播，卡住则重建渲染进程；最多 200 次（约 10 分钟），之后交给页面自身与看门狗。
+- **崩溃留证**：全局未捕获异常写 `files/last_crash.txt`，下次启动弹窗展示。
+
+## 🏗️ 目录结构
+
+```text
+Sctv_Android/
+├── app/
+│   ├── src/main/
+│   │   ├── AndroidManifest.xml        清单：横屏、Leanback 入口、banner、前台服务
+│   │   ├── java/com/csc/sctv/
+│   │   │   ├── LxApp.kt               Application：WebView 预初始化、崩溃钩子
+│   │   │   ├── MainActivity.kt        壳：加载官方页 / 注入 / 探针自愈 / 按键分发 / 回看浮层
+│   │   │   ├── LxBridge.kt            19 个 @JavascriptInterface：状态、音量、亮度、端别、小窗、听电视、回看频道表
+│   │   │   └── ListenService.kt       听电视前台服务：通知 + MediaSession + WakeLock
+│   │   ├── assets/
+│   │   │   ├── lx_shim.js             pywebview.api → LxBridge 的 JSON 桥适配
+│   │   │   ├── mobile.js              全部自绘 UI：频道 / EPG / 预约 / 收藏 / 手势 / 遥控焦点 / 遮罩
+│   │   │   ├── catchup_crop.js        回看页深度裁剪 + 自绘节目单抽屉
+│   │   │   ├── inject.js              PC 端同源 UI（留作移植参考，不参与运行）
+│   │   │   ├── tv_patch.js            PC 端遥控器补丁（同上）
+│   │   │   └── channels.json          56 路频道表 {pid,name,cat}
+│   │   └── res/                       深色主题、自适应图标、TV banner、通知小图标
+│   └── build.gradle.kts               minSdk 23 / targetSdk 34 / 签名读 keystore.properties
+├── docs/                              功能分析 + 各版本发布说明
+├── dist/                              本地构建产物（Sctv-vX.Y.Z.apk）
+└── .github/workflows/build-apk.yml    只构建 APK 的工作流
 ```
-MainActivity (壳)     加载官方页 / 桌面 UA / 屏蔽统计域 / 黑幕 / 探针自愈 / 按键分发
-      │
-回看浮层               MainActivity 内盖一层 tv.cctv.com 官方直播页（时移尺子/节目单由官方页面提供）
-      │
-WebView 官方页        get_live_info 鉴权 → playurl → CMG 解密 → Hls + MSE
-      │
-注入层 (assets)       lx_shim.js 桥协议适配 + mobile.js 自绘 UI 与全部交互
-      │
-LxBridge             19 个 @JavascriptInterface 方法（状态/音量/亮度/端别/小窗/听电视/退出）
-      │
-ListenService        前台通知 + MediaSession + WakeLock
-```
 
-## 构建
+---
+
+## 🛠️ 技术栈
+
+| 模块 | 方案 |
+| :--- | :--- |
+| 语言 | Kotlin 1.9.24（AGP 8.6.1 / Gradle 8.14.3），零 AndroidX、零 Compose |
+| 播放 | 官方页面自带的 CMG 解密 + HLS + MSE，App 不介入解码 |
+| 外壳 | 原生 `WebView` + 桌面 UA，`shouldInterceptRequest` 屏蔽统计 / 广告域（google-analytics、doubleclick、hm.baidu、umeng…） |
+| 注入层 | 原生 DOM + CSS 字符串拼装，`window.__lxDpad` 统一收遥控键，自绘 `outline` 焦点框 |
+| 桥接 | `@JavascriptInterface` 返回 JSON 字符串，JS 侧 `lx_shim.js` 统一 `JSON.parse` |
+| 存储 | `SharedPreferences`：音量、亮度、画面模式、收藏、预约、切台方向 |
+| 平台 | minSdk 23 / targetSdk 34；Leanback 入口 + 320×180 banner，适配 Android TV 与小米电视桌面 |
+| 签名 | `sctv-release.jks`（alias `sctv`），SHA-256 `dbc1a9b198e928b82bda39d58c470d638690fa3ba861b272cc895102451dcd81` |
+| CI | `build-apk.yml`：push / tag / 手动，只出 APK，证书走 Actions Secrets |
+
+---
+
+## 🚀 构建与运行
 
 要求：JDK 17、Android SDK `platforms;android-34` + `build-tools;34.0.0`。
 
 ```bash
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
-./gradlew :app:assembleDebug        # 产物 app/build/outputs/apk/debug/app-debug.apk
+
+./gradlew :app:assembleDebug      # 产物 app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease    # 读 keystore.properties 自动签名
 ```
 
-签名（覆盖升级必须用同一证书）：
+签名配置放工程根目录（已在 `.gitignore`，不要提交）：
 
 ```properties
-# keystore.properties（已在 .gitignore，不要提交）
-storeFile=/abs/path/sctv.jks
+# keystore.properties
+storeFile=/abs/path/sctv-release.jks
 storePassword=******
 keyAlias=sctv
 keyPassword=******
 ```
 
-```bash
-./gradlew :app:assembleRelease      # 自动读取上面的配置签名
-```
-
-## 持续集成
+### 持续集成
 
 `.github/workflows/build-apk.yml`：**只出 APK，不跑测试、不发版流水线**。
 
 | 触发 | 行为 |
-|---|---|
-| push `main`（改代码，忽略 md/docs） | 构建 release 包，产物留在 Actions Artifacts（14 天） |
+| :--- | :--- |
+| push `main`（忽略 `**/*.md`、`docs/**`） | 构建 release 包，留在 Actions Artifacts（14 天） |
 | 手动 `workflow_dispatch` | 同上，随时可点 |
-| push tag `v*` | 构建并自动把 `Sctv-v<版本>.apk` + `.sha256` 挂到对应 Release（没有则新建） |
+| push tag `v*` | 构建并把 `Sctv-v<版本>.apk` + `.sha256` 挂到对应 Release（没有则新建） |
 
-签名证书不进仓库，走 Actions Secrets：
+证书不进仓库，走 Actions Secrets：
 
 | Secret | 内容 |
-|---|---|
+| :--- | :--- |
 | `KEYSTORE_BASE64` | `base64 -w0 sctv-release.jks` 的单行结果 |
 | `KEYSTORE_PASSWORD` | keystore 口令 |
 | `KEY_ALIAS` | `sctv` |
 | `KEY_PASSWORD` | key 口令 |
-
-配置命令：
 
 ```bash
 base64 -w0 sctv-release.jks | gh secret set KEYSTORE_BASE64
@@ -92,50 +196,41 @@ gh secret set KEY_ALIAS --body 'sctv'
 gh secret set KEY_PASSWORD --body '******'
 ```
 
-工作流里把证书解码到 `$RUNNER_TEMP`，再生成 `keystore.properties` 供 `assembleRelease` 使用；仓库只保留这份说明，不保留任何证书文件。
+工作流把证书解码到 `$RUNNER_TEMP` 再生成 `keystore.properties`，仓库里不留任何证书文件。
 
-## 目录
+---
 
-```
-app/src/main/
-├── AndroidManifest.xml
-├── java/com/csc/sctv/
-│   ├── LxApp.kt                # WebView 预初始化
-│   ├── MainActivity.kt         # 加载 / 注入 / 探针自愈 / 按键 / 黑幕
-│   ├── LxBridge.kt             # JS 桥 + 状态持久化 + 回看频道表
-│   └── ListenService.kt        # 听电视前台服务
-├── assets/
-│   ├── lx_shim.js              # pywebview.api → LxBridge(JSON)
-│   ├── mobile.js               # 全部业务 UI（频道/EPG/收藏/预约/手势/遥控器）
-│   ├── catchup_crop.js         # 回看页深度裁剪（面包屑裁剪 + 播放器缩放 + 节目单抽屉）
-│   ├── inject.js               # PC 端同源 UI，留作移植参考
-│   ├── tv_patch.js             # PC 端遥控器补丁
-│   └── channels.json           # 56 个频道
-└── res/                        # 深色主题、自适应图标、通知小图标
-```
+## 📦 安装与使用
 
-## 修改指引
+1. 从 [Releases](https://github.com/chshch1/Csc-ysp/releases/latest) 取 `Sctv-v<版本>.apk`，或用 CI Artifacts 里的包。
+2. `adb install -r Sctv-v<版本>.apk`，或拷到 U 盘用电视的文件管理器安装（需允许安装未知来源）。
+3. 打开后等首屏：黑幕 → 「CCTV-1 加载中…」→ 播放器。
+4. 遥控：OK 开频道列表、MENU 进设置、返回逐层退出；手机：上下滑换台、左右半屏调音量亮度。
+5. 覆盖安装必须沿用同一份 `sctv-release.jks`，否则系统拒绝升级。
 
-| 想改什么 | 改哪里 |
-|---|---|
-| 首屏频道 | `MainActivity.DEFAULT_PID` |
-| 频道表 | `assets/channels.json` |
-| UI 样式 / 手势 / 文案 | `assets/mobile.js`（`CSS` 常量与 `*Sheet` 渲染函数） |
-| 探针节奏、自愈阈值 | `MainActivity.kt` 顶部常量 |
-| 桥新增能力 | `LxBridge.kt` 加方法 + `lx_shim.js` 暴露同名函数 |
-| 回看浮层样式/关闭按钮 | `MainActivity.openCatchupOverlay()` |
-| 崩溃排查 | 进程异常会写 `files/last_crash.txt`，下次启动自动弹窗 |
-| 通知栏按钮 | `ListenService.kt` 的 `notifyNow()` 与 `ACT_*` |
+---
 
-## 已知限制
+## 🔗 关联仓库
 
-- 完全依赖央视频官方页面结构，官网改版需同步调整 `mobile.js` 选择器与 EPG 接口。
-- 频道 pid 为内置常量，新增频道靠运行时收割补齐。
-- 原生探针最多 200 次（约 10 分钟），之后仅靠页面自身与黑帧看门狗。
-- 回看只覆盖央视 18 路（央视网有官方时移页的频道）；卫视/ CGTN 无第三方可用的回看通道，点击提示"暂无回看源"。
-- 回看依赖央视网页面结构，且页面为桌面版布局，遥控器操作不如触摸顺手（车机屏建议直接点）。
-- 不内置、不缓存任何节目内容；无自动更新。
+- [TV-Store](https://github.com/chshch1/TV-Store)：Android TV 侧载应用商店，同作者、同一套 README / 发版风格。
+- [Csc-TV](https://github.com/chshch1/Csc-TV)：IPTV 播放列表、EPG 节目单与频道台标仓库。
+- [Byd-Lx](https://github.com/chshch1/Byd-Lx)：比亚迪车机版洛雪音乐，同为车机侧载二开项目。
 
-## 免责声明
+---
 
-仅复用官方网页播放器做个人观看，不破解、不转存、不二次分发受版权保护的内容；使用需遵守央视频用户协议与所在地法律法规。
+## ⚠️ 免责声明
+
+本应用不内置、不缓存、不转存任何节目内容，播放能力完全来自官方网页；仅用于个人设备观看，不破解、不二次分发受版权保护的内容。使用需遵守央视频用户协议与所在地法律法规。
+
+## 📄 许可证
+
+[MIT License](LICENSE)。
+
+## 📚 更多文档
+
+- [功能分析](docs/功能分析.md)：逆向分析原包后的能力拆解与实现路径。
+- [发布说明 v0.2.7](docs/发布说明_v0.2.7.md)：回看加载遮罩。
+- [发布说明 v0.2.6](docs/发布说明_v0.2.6.md)：遥控补键与 TV banner。
+- [发布说明 v0.2.5](docs/发布说明_v0.2.5.md)：老内核兼容（`inset` / `min()` 兜底）。
+- [发布说明 v0.2.4](docs/发布说明_v0.2.4.md)：预约按钮与回看看齐。
+- [发布说明 v0.2.3](docs/发布说明_v0.2.3.md)：EPG 与频道 tab 排版。
