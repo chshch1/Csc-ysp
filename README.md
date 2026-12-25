@@ -6,7 +6,7 @@
 - 应用名：舒畅电视
 - 英文名：Sctv
 - 包名：`com.csc.sctv`
-- 版本：v0.2.0（versionCode 2）
+- 版本：v0.2.1（versionCode 3）
 
 ## 功能一览
 
@@ -29,7 +29,7 @@
 ```
 MainActivity (壳)     加载官方页 / 桌面 UA / 屏蔽统计域 / 黑幕 / 探针自愈 / 按键分发
       │
-CatchupActivity       回看页：内嵌 tv.cctv.com 官方直播页（时移尺子/节目单由官方页面提供）
+回看浮层               MainActivity 内盖一层 tv.cctv.com 官方直播页（时移尺子/节目单由官方页面提供）
       │
 WebView 官方页        get_live_info 鉴权 → playurl → CMG 解密 → Hls + MSE
       │
@@ -103,7 +103,6 @@ app/src/main/
 │   ├── LxApp.kt                # WebView 预初始化
 │   ├── MainActivity.kt         # 加载 / 注入 / 探针自愈 / 按键 / 黑幕
 │   ├── LxBridge.kt             # JS 桥 + 状态持久化 + 回看频道表
-│   ├── CatchupActivity.kt      # 回看页（内嵌央视网时移页）
 │   └── ListenService.kt        # 听电视前台服务
 ├── assets/
 │   ├── lx_shim.js              # pywebview.api → LxBridge(JSON)
@@ -123,6 +122,8 @@ app/src/main/
 | UI 样式 / 手势 / 文案 | `assets/mobile.js`（`CSS` 常量与 `*Sheet` 渲染函数） |
 | 探针节奏、自愈阈值 | `MainActivity.kt` 顶部常量 |
 | 桥新增能力 | `LxBridge.kt` 加方法 + `lx_shim.js` 暴露同名函数 |
+| 回看浮层样式/关闭按钮 | `MainActivity.openCatchupOverlay()` |
+| 崩溃排查 | 进程异常会写 `files/last_crash.txt`，下次启动自动弹窗 |
 | 通知栏按钮 | `ListenService.kt` 的 `notifyNow()` 与 `ACT_*` |
 
 ## 已知限制

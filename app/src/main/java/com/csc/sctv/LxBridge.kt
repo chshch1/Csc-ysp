@@ -75,7 +75,7 @@ class LxBridge(
     /* ===================== 版本 / 频道 / 状态 ===================== */
 
     @JavascriptInterface
-    fun getVersion(): String = "0.2.0"
+    fun getVersion(): String = "0.2.1"
 
     /** 内置频道表 (assets/channels.json), 原样透传给前端 */
     @JavascriptInterface
@@ -151,10 +151,8 @@ class LxBridge(
             val pid = o.optString("pid", "")
             val name = o.optString("name", "")
             val slug = CATCHUP_SLUGS[pid] ?: return "{\"ok\":false,\"why\":\"no_source\"}"
-            val i = android.content.Intent(act, CatchupActivity::class.java)
-            i.putExtra(CatchupActivity.EXTRA_SLUG, slug)
-            i.putExtra(CatchupActivity.EXTRA_TITLE, name)
-            act.startActivity(i)
+            // 不新开 Activity: 直接在壳层盖浮层, 页面异常不牵连主进程
+            (act as? MainActivity)?.openCatchupOverlay(slug, name) ?: return "{\"ok\":false,\"why\":\"no_activity\"}"
             "{\"ok\":true}"
         } catch (e: Exception) {
             Log.e(TAG, "open_catchup", e)

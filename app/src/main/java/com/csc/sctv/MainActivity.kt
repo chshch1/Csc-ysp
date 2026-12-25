@@ -1,6 +1,7 @@
 package com.csc.sctv
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -30,6 +31,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
 import java.io.ByteArrayInputStream
 import java.io.InputStreamReader
 
@@ -85,6 +87,11 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var stageText: TextView
 
+    /** 回看浮层 (内嵌央视网官方时移页): 不另起 Activity, 避免独立页面异常把进程带走 */
+    private var ckBox: FrameLayout? = null
+    private var ckWeb: WebView? = null
+    private var ckFull: View? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private var probing = false
     private var probeCount = 0
@@ -105,6 +112,10 @@ class MainActivity : Activity() {
     private val probeRunnable = object : Runnable {
         override fun run() {
             if (!probing) return
+            if (ckBox != null) {          // 回看浮层期间不探针, 免得误判卡死重载直播页
+                handler.postDelayed(this, PROBE_INTERVAL_SLOW_MS)
+                return
+            }
             probeCount++
             if (probeCount > PROBE_MAX) return
             val n = probeCount
@@ -161,6 +172,8 @@ class MainActivity : Activity() {
         web.loadUrl(home)
 
         ListenService.attachWeb(web)
+
+        showLastCrashIfAny()
     }
 
     /* ===================== 启动参数 ===================== */
@@ -432,6 +445,174 @@ class MainActivity : Activity() {
         navWatch = null
     }
 
+
+    /* ===================== 回看浮层 ===================== */
+
+    /**
+     * EPG 里点过去的节目 -> 应用内盖一层央视网官方时移页。
+     * 不新开 Activity: 独立页面一旦初始化异常会直接带走整个进程 (2026-12-25 用户反馈"点回看自动退出"),
+     * 浮层方案下出错最多是这一层空白, 直播还在后面, 返回即可。
+     */
+    fun openCatchupOverlay(slug: String, title: String) {
+        if (ckBox != null) return
+        handler.post {
+            try {
+                val box = FrameLayout(this).apply {
+                    setBackgroundColor(Color.BLACK)
+                    isClickable = true          // 吃掉点击, 别让事件漏到下面的直播页
+                    setOnClickListener { }
+                }
+                val wv = buildCatchupWebView(box)
+                box.addView(wv, FrameLayout.LayoutParams(-1, -1))
+
+                val tip = TextView(this).apply {
+                    text = "回看 · $title　｜　拖动时间轴选时段"
+                    textSize = 12.5f
+                    setTextColor(Color.parseColor("#E6ECFF"))
+                    setBackgroundColor(Color.parseColor("#B3000000"))
+                    setPadding(dpPx(12), dpPx(7), dpPx(12), dpPx(7))
+                }
+                box.addView(
+                    tip,
+                    FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.START).apply {
+                        leftMargin = dpPx(20); topMargin = dpPx(16)
+                    }
+                )
+                tip.postDelayed({ tip.animate().alpha(0f).setDuration(400L).start() }, 6000L)
+
+                val close = TextView(this).apply {
+                    text = "✕ 直播"
+                    textSize = 13f
+                    setTextColor(Color.WHITE)
+                    setBackgroundColor(Color.parseColor("#CC1E2740"))
+                    setPadding(dpPx(14), dpPx(8), dpPx(14), dpPx(8))
+                    isClickable = true
+                    setOnClickListener { closeCatchupOverlay() }
+                }
+                box.addView(
+                    close,
+                    FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
+                        rightMargin = dpPx(20); topMargin = dpPx(16)
+                    }
+                )
+
+                frame.addView(box, FrameLayout.LayoutParams(-1, -1))
+                ckBox = box
+                ckWeb = wv
+
+                // 主画面先暂停, 免得两路同时出声
+                web.evaluateJavascript(
+                    "try{var v=document.querySelector('video');v&&v.pause()}catch(e){}", null
+                )
+                val url = "https://tv.cctv.com/live/$slug/"
+                Log.i(TAG, "catchup overlay load $url")
+                wv.loadUrl(url)
+            } catch (e: Throwable) {
+                Log.e(TAG, "openCatchupOverlay failed", e)
+                closeCatchupOverlay()
+            }
+        }
+    }
+
+    private fun closeCatchupOverlay() {
+        val box = ckBox ?: return
+        ckBox = null
+        ckFull = null
+        try {
+            frame.removeView(box)
+            ckWeb?.let {
+                it.loadUrl("about:blank")
+                it.destroy()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "closeCatchupOverlay", e)
+        }
+        ckWeb = null
+        // 回直播: 尝试续播, 卡住交给探针/看护
+        web.evaluateJavascript("try{document.querySelector('video').play()}catch(e){}", null)
+    }
+
+    private fun buildCatchupWebView(host: FrameLayout): WebView {
+        val w = WebView(this)
+        with(w.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            userAgentString = DESKTOP_UA
+            cacheMode = WebSettings.LOAD_DEFAULT
+            setSupportZoom(false)
+        }
+        w.setBackgroundColor(Color.BLACK)
+
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val h = request?.url?.host?.lowercase() ?: return null
+                for (b in BLOCK_HOSTS) {
+                    if (h == b || h.endsWith(".$b")) {
+                        return WebResourceResponse(
+                            "text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
+                }
+                return null
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                Log.i(TAG, "catchup page finished: $url")
+            }
+        }
+
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) { callback?.onCustomViewHidden(); return }
+                (view.parent as? ViewGroup)?.removeView(view)
+                ckFull = view
+                host.addView(view, FrameLayout.LayoutParams(-1, -1))
+            }
+
+            override fun onHideCustomView() {
+                ckFull?.let { v ->
+                    ckBox?.removeView(v)
+                    ckFull = null
+                }
+            }
+
+            override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                Log.d(TAG, "[ck] ${msg.message()} @${msg.sourceId()}:${msg.lineNumber()}")
+                return true
+            }
+        }
+        return w
+    }
+
+    private fun dpPx(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** 上次未捕获异常留痕: 启动后弹出来, 方便把堆栈反馈回来 (无则跳过) */
+    private fun showLastCrashIfAny() {
+        val f = File(filesDir, "last_crash.txt")
+        if (!f.isFile) return
+        val text = try { f.readText() } catch (e: Exception) { "" }
+        try { f.delete() } catch (e: Exception) {}
+        if (text.isEmpty()) return
+        handler.postDelayed({
+            try {
+                AlertDialog.Builder(this)
+                    .setTitle("上次运行异常（请截图反馈）")
+                    .setMessage(text.take(2000))
+                    .setPositiveButton("知道了", null)
+                    .show()
+            } catch (e: Exception) {
+                Log.e(TAG, "showLastCrash", e)
+            }
+        }, 2500L)
+    }
+
     /* ===================== 生命周期 / 输入 ===================== */
 
     override fun onStart() {
@@ -458,6 +639,7 @@ class MainActivity : Activity() {
     /** BACK 先交给 JS 逐级关浮窗; JS 返回 none 才走"2s 内两次退出" */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (ckBox != null) { closeCatchupOverlay(); return }
         val now = System.currentTimeMillis()
         web.evaluateJavascript("try{window.__lxDpad&&window.__lxDpad('back')}catch(e){'none'}") { v ->
             if (v == null || v.contains("none")) {

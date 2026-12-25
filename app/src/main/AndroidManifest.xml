@@ -42,15 +42,6 @@
             </intent-filter>
         </activity>
 
-        <!-- 回看: 内嵌央视网官方直播页 (时移由官方页面自己签名/取流) -->
-        <activity
-            android:name=".CatchupActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|density"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:screenOrientation="landscape"
-            android:theme="@style/Theme.LXTV" />
-
         <service
             android:name=".ListenService"
             android:exported="false"
