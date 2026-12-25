@@ -1,0 +1,103 @@
+# 舒畅电视 Sctv
+
+央视 / 卫视直播的轻客户端：**官方央视频 TV 网页负责鉴权与 CMG 解密解码，本 App 只做壳 + 注入 UI**。
+包体约 1 MB，手机、平板、电视盒子、车机通用（横屏）。
+
+- 应用名：舒畅电视
+- 英文名：Sctv
+- 包名：`com.csc.sctv`
+- 版本：v0.1.0（versionCode 1）
+
+## 功能一览
+
+| 模块 | 说明 |
+|---|---|
+| 频道 | 内置 56 个（18 央视 / 6 CGTN / 32 卫视），运行时从官网侧栏补齐新频道并过滤付费频道 |
+| 节目单 | 官方 EPG 接口 protobuf 解析，今天 / 明天 / 未来 5 天 / 预约四个 Tab |
+| 预约 | 开播前 60 秒横幅提醒，到点自动跳台，双写本地与原生 |
+| 收藏 | 频道星标收藏，独立分类 |
+| 手机手势 | 三区分区、竖滑亮度/音量/切台、双击换台/暂停、两指静音、屏幕锁 |
+| 电视遥控 | 上下切台、左右音量、OK 频道列表、MENU 设置、数字键组合选台、焦点框导航 |
+| 画质 | 首帧后锁最高码率；可选 `contain` / `cover` 画面模式 |
+| 听电视 | 前台服务 + MediaSession，通知栏/锁屏/车机方控可控，息屏续播 |
+| 小窗 | 系统画中画，退出 PiP 自动恢复全屏 UI |
+| 自愈 | 黑帧看门狗 + 原生探针 + 导航看护 + 渲染进程重建，四层兜底 |
+
+## 架构
+
+```
+MainActivity (壳)     加载官方页 / 桌面 UA / 屏蔽统计域 / 黑幕 / 探针自愈 / 按键分发
+      │
+WebView 官方页        get_live_info 鉴权 → playurl → CMG 解密 → Hls + MSE
+      │
+注入层 (assets)       lx_shim.js 桥协议适配 + mobile.js 自绘 UI 与全部交互
+      │
+LxBridge             14 个 @JavascriptInterface 方法（状态/音量/亮度/端别/小窗/听电视/退出）
+      │
+ListenService        前台通知 + MediaSession + WakeLock
+```
+
+## 构建
+
+要求：JDK 17、Android SDK `platforms;android-34` + `build-tools;34.0.0`。
+
+```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
+./gradlew :app:assembleDebug        # 产物 app/build/outputs/apk/debug/app-debug.apk
+```
+
+签名（覆盖升级必须用同一证书）：
+
+```properties
+# keystore.properties（已在 .gitignore，不要提交）
+storeFile=/abs/path/sctv.jks
+storePassword=******
+keyAlias=sctv
+keyPassword=******
+```
+
+```bash
+./gradlew :app:assembleRelease      # 自动读取上面的配置签名
+```
+
+## 目录
+
+```
+app/src/main/
+├── AndroidManifest.xml
+├── java/com/csc/sctv/
+│   ├── LxApp.kt                # WebView 预初始化
+│   ├── MainActivity.kt         # 加载 / 注入 / 探针自愈 / 按键 / 黑幕
+│   ├── LxBridge.kt             # JS 桥 + 状态持久化
+│   └── ListenService.kt        # 听电视前台服务
+├── assets/
+│   ├── lx_shim.js              # pywebview.api → LxBridge(JSON)
+│   ├── mobile.js               # 全部业务 UI（频道/EPG/收藏/预约/手势/遥控器）
+│   ├── inject.js               # PC 端同源 UI，留作移植参考
+│   ├── tv_patch.js             # PC 端遥控器补丁
+│   └── channels.json           # 56 个频道
+└── res/                        # 深色主题、自适应图标、通知小图标
+```
+
+## 修改指引
+
+| 想改什么 | 改哪里 |
+|---|---|
+| 首屏频道 | `MainActivity.DEFAULT_PID` |
+| 频道表 | `assets/channels.json` |
+| UI 样式 / 手势 / 文案 | `assets/mobile.js`（`CSS` 常量与 `*Sheet` 渲染函数） |
+| 探针节奏、自愈阈值 | `MainActivity.kt` 顶部常量 |
+| 桥新增能力 | `LxBridge.kt` 加方法 + `lx_shim.js` 暴露同名函数 |
+| 通知栏按钮 | `ListenService.kt` 的 `notifyNow()` 与 `ACT_*` |
+
+## 已知限制
+
+- 完全依赖央视频官方页面结构，官网改版需同步调整 `mobile.js` 选择器与 EPG 接口。
+- 频道 pid 为内置常量，新增频道靠运行时收割补齐。
+- 原生探针最多 200 次（约 10 分钟），之后仅靠页面自身与黑帧看门狗。
+- 不内置、不缓存任何节目内容；无自动更新。
+
+## 免责声明
+
+仅复用官方网页播放器做个人观看，不破解、不转存、不二次分发受版权保护的内容；使用需遵守央视频用户协议与所在地法律法规。

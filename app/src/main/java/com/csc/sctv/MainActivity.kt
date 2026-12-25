@@ -1,0 +1,526 @@
+package com.csc.sctv
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.ByteArrayInputStream
+import java.io.InputStreamReader
+
+/**
+ * 灵犀电视 (LX TV) —— 壳层主界面
+ *
+ * 架构: 官方央视频 TV 网页 (yangshipin.cn/tv/home) 负责鉴权/CMG 解密/解码,
+ * 本 Activity 只做四件事:
+ *   1. 以桌面 UA 加载官方页, 屏掉统计/广告域名 (shouldInterceptRequest)
+ *   2. 页面进度 >= 55% / onPageFinished 时注入 lx_shim.js + mobile.js,
+ *      由 JS 接管画面铺满、自绘 UI、遥控器/手势交互、EPG、收藏、预约
+ *   3. 提供 LxBridge (JavascriptInterface) 给 JS 读写状态、控制音量/亮度、
+ *      小窗、听电视前台服务、重启退出
+ *   4. 看护: 原生黑幕 + 探针 (每 3~5s 读一次 video 状态) + 卡死自愈/导航看护
+ */
+class MainActivity : Activity() {
+
+    companion object {
+        const val TAG = "SCTV"
+        const val DEFAULT_PID = "600001859"                 // CCTV-1 综合
+        const val DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36"
+        const val PROBE_INTERVAL_MS = 3000L                  // 正常探针间隔
+        const val PROBE_INTERVAL_SLOW_MS = 5000L             // 已起播后的低频探针
+        const val PROBE_CALLBACK_TIMEOUT_MS = 5000L          // 探针回调超时 = 判定卡死
+        const val PROBE_MAX = 200                            // 探针次数上限 (约 10 分钟)
+        const val STALL_RELOAD_MS = 30000L                   // 卡死多久才允许自愈重载
+        const val MAX_SELF_HEAL = 3                          // 卡死自愈次数上限
+        const val MAX_NAV_HEAL = 3                           // 导航看护次数上限
+
+        /** 埋点/统计/广告域名, 直接返回空响应, 减少官方页无谓请求与耗电 */
+        val BLOCK_HOSTS = arrayOf(
+            "google-analytics.com", "googletagmanager.com", "doubleclick.net",
+            "googlesyndication.com", "googleadservices.com", "hm.baidu.com",
+            "pos.baidu.com", "mmstat.com", "tanx.com", "growingio.com",
+            "umeng.com", "cnzz.com", "sentry.io"
+        )
+
+        /** 遥控器/手柄按键: 方向、OK、回车、媒体键、音量、菜单 -> JS __lxDpad */
+        private val PAD_KEYS = intArrayOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_MENU
+        )
+    }
+
+    private lateinit var bridge: LxBridge
+    private lateinit var frame: FrameLayout
+    private lateinit var nativeMask: FrameLayout
+    private lateinit var web: WebView
+    private lateinit var stageText: TextView
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var probing = false
+    private var probeCount = 0
+    private var probeTimeout: Runnable? = null
+    private var injected = false
+    private var selfHeals = 0
+    private var navHeals = 0
+    private var navWatch: Runnable? = null
+    private var maskTimeout: Runnable? = null
+    private var stallSince = 0L
+    private var playingOk = false
+    private var lastBackAt = 0L
+
+    private val stallRe = Regex("stall.{0,3}true")
+    private val rsRe = Regex("rs.{0,3}(\\d)")
+    private val lxDeadRe = Regex("lx.{0,4}false")
+
+    private val probeRunnable = object : Runnable {
+        override fun run() {
+            if (!probing) return
+            probeCount++
+            if (probeCount > PROBE_MAX) return
+            val n = probeCount
+            val js = "(function(){var L=window.__lxCctv;var v=document.querySelector('video');" +
+                "var r={n:$n,lx:!!L};if(L){r.pid=L.currentPid;r.ch=(L.channels||[]).length;}" +
+                "if(v){r.v={t:v.currentTime.toFixed(1),p:v.paused,rs:v.readyState,w:v.videoWidth};" +
+                "r.src=(v.currentSrc||'').slice(0,24);r.stall=(v.readyState===0&&!v.currentSrc);}" +
+                "return JSON.stringify(r);})()"
+
+            probeTimeout?.let { handler.removeCallbacks(it) }
+            val timeout = Runnable {
+                if (probing) {
+                    Log.w(TAG, "probe #$n callback TIMEOUT -> treat as stall")
+                    selfHealCheck("{\"n\":$n,\"stall\":true,\"timeout\":true}")
+                }
+            }
+            probeTimeout = timeout
+            handler.postDelayed(timeout, PROBE_CALLBACK_TIMEOUT_MS)
+
+            web.evaluateJavascript(js) { value ->
+                if (probeTimeout === timeout) {
+                    handler.removeCallbacks(timeout)
+                    Log.i(TAG, "probe: $value")
+                    selfHealCheck(value)
+                    if (injected && value != null && lxDeadRe.containsMatchIn(value)) {
+                        Log.w(TAG, "probe: __lxCctv missing -> re-inject")
+                        injected = false
+                        injectLx(web)
+                    }
+                }
+            }
+            handler.postDelayed(this, if (playingOk) PROBE_INTERVAL_SLOW_MS else PROBE_INTERVAL_MS)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        bridge = LxBridge(this) { ev -> handleBridgeEvent(ev) }
+        nativeMask = buildNativeMask()
+        frame = FrameLayout(this)
+
+        web = buildWebView()
+        frame.addView(web, FrameLayout.LayoutParams(-1, -1))
+        frame.addView(nativeMask, FrameLayout.LayoutParams(-1, -1))
+        setContentView(frame)
+
+        showNativeMask(true)
+        hideSystemBars()
+
+        val home = homeUrl()
+        Log.i(TAG, "UA=${web.settings.userAgentString}")
+        Log.i(TAG, "loading $home")
+        web.loadUrl(home)
+
+        ListenService.attachWeb(web)
+    }
+
+    /* ===================== 启动参数 ===================== */
+
+    /** 首屏 URL: 用上次播放的 pid (仅纯数字), 否则回落到 CCTV-1 */
+    private fun homeUrl(): String {
+        return try {
+            val pid = JSONObject(bridge.get_ui_state()).optString("lastPid", "")
+            if (pid.isNotEmpty() && pid.all { it.isDigit() }) {
+                "https://www.yangshipin.cn/tv/home?pid=$pid"
+            } else {
+                "https://www.yangshipin.cn/tv/home?pid=$DEFAULT_PID"
+            }
+        } catch (e: Exception) {
+            "https://www.yangshipin.cn/tv/home?pid=$DEFAULT_PID"
+        }
+    }
+
+    /* ===================== 原生加载遮罩 ===================== */
+
+    private fun buildNativeMask(): FrameLayout {
+        val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER)
+        }
+        val spinner = ProgressBar(this).apply {
+            isIndeterminate = true
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#4F7CFF"))
+        }
+        stageText = TextView(this).apply {
+            text = "正在进入直播间…"
+            textSize = 14f
+            letterSpacing = 0.08f
+            setTextColor(Color.parseColor("#B0C1E8"))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) }
+        }
+        column.addView(spinner)
+        column.addView(stageText)
+
+        return FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(column)
+            alpha = 1f
+            visibility = View.GONE
+        }
+    }
+
+    private fun setStage(msg: String) {
+        stageText.text = msg
+    }
+
+    private fun showNativeMask(on: Boolean) {
+        maskTimeout?.let { handler.removeCallbacks(it) }
+        maskTimeout = null
+        if (on) {
+            nativeMask.animate().cancel()
+            nativeMask.alpha = 1f
+            nativeMask.visibility = View.VISIBLE
+            // 硬上限: 遮罩最多压 30s, 防止 JS 侧不回报导致永久黑屏
+            val cap = Runnable {
+                if (nativeMask.visibility == View.VISIBLE) {
+                    Log.w(TAG, "native mask hard cap 30s, force off")
+                    showNativeMask(false)
+                }
+            }
+            maskTimeout = cap
+            handler.postDelayed(cap, STALL_RELOAD_MS)
+        } else {
+            nativeMask.animate().cancel()
+            nativeMask.animate().alpha(0f).setDuration(450L).withEndAction {
+                if (nativeMask.alpha == 0f) nativeMask.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    /* ===================== WebView ===================== */
+
+    private fun buildWebView(): WebView {
+        val w = WebView(this)
+        with(w.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            userAgentString = DESKTOP_UA
+            cacheMode = WebSettings.LOAD_DEFAULT
+            // 注入前不加载图片: 官方页首屏图多, 先让解密链路跑起来
+            loadsImagesAutomatically = false
+        }
+        w.setBackgroundColor(Color.BLACK)
+        w.addJavascriptInterface(bridge, "LxBridge")
+
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val host = request?.url?.host?.lowercase() ?: return null
+                for (blocked in BLOCK_HOSTS) {
+                    if (host == blocked || host.endsWith(".$blocked")) {
+                        return WebResourceResponse(
+                            "text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
+                }
+                return null
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                injected = false
+                setStage("正在进入直播间…")
+                showNativeMask(true)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                Log.i(TAG, "page finished: $url")
+                if (view != null) injectLx(view)
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                Log.e(TAG, "render process GONE -> rebuild webview")
+                handler.post { rebuildWebView() }
+                return true
+            }
+        }
+
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                // 55% 时 DOM 已可操作, 提前注入可省 0.3~0.8s 黑屏
+                if (newProgress >= 55 && view != null) injectLx(view)
+            }
+
+            override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                Log.d(TAG, "[console] ${msg.message()} @${msg.sourceId()}:${msg.lineNumber()}")
+                return true
+            }
+        }
+        return w
+    }
+
+    /** 渲染进程崩溃后整块重建 WebView (旧实例已不可用) */
+    private fun rebuildWebView() {
+        Log.w(TAG, "rebuild webview: reset probe/heal, reload home")
+        probing = false
+        injected = false
+        selfHeals = 0
+        stallSince = 0L
+        playingOk = false
+        navHeals = 0
+        cancelNavWatch()
+        probeTimeout?.let { handler.removeCallbacks(it) }
+        probeTimeout = null
+
+        frame.removeView(web)
+        web.stopLoading()
+        web.destroy()
+
+        web = buildWebView()
+        ListenService.attachWeb(web)
+        frame.addView(web, 0, FrameLayout.LayoutParams(-1, -1))
+        setStage("正在重新启动播放引擎…")
+        showNativeMask(true)
+        val home = homeUrl()
+        Log.i(TAG, "rebuild loading $home")
+        web.loadUrl(home)
+    }
+
+    /* ===================== JS 注入 ===================== */
+
+    private fun injectLx(view: WebView) {
+        if (injected) return
+        view.evaluateJavascript(asset("lx_shim.js")) {
+            view.evaluateJavascript(asset("mobile.js")) {
+                Log.i(TAG, "LX mobile UI injected")
+                web.settings.loadsImagesAutomatically = true
+                injected = true
+                if (!probing) {
+                    probing = true
+                    probeCount = 0
+                    handler.postDelayed(probeRunnable, PROBE_INTERVAL_MS)
+                }
+            }
+        }
+    }
+
+    private fun asset(name: String): String =
+        BufferedReader(InputStreamReader(assets.open(name), Charsets.UTF_8)).use { it.readText() }
+
+    /* ===================== 桥事件 ===================== */
+
+    /** JS -> 原生事件: 只做进度文案与遮罩/看护, 业务逻辑全在 JS */
+    private fun handleBridgeEvent(ev: String) {
+        Log.d(TAG, "bridge-event: $ev")
+        when {
+            ev.contains("\"maskon\"") -> handler.post {
+                setStage("正在进入直播间…")
+                showNativeMask(true)
+            }
+            ev.contains("\"maskoff\"") -> handler.post { showNativeMask(false) }
+            ev.contains("\"vwaiting\"") -> handler.post {
+                cancelNavWatch()
+                setStage("正在连接直播流…")
+            }
+            ev.contains("hls: source") -> handler.post { setStage("即将开播…") }
+            ev.contains("\"vplaying") -> handler.post {
+                cancelNavWatch()
+                navHeals = 0
+            }
+            ev.contains("switch click") -> handler.post { armNavWatch() }
+        }
+    }
+
+    /* ===================== 自愈 ===================== */
+
+    /** 探针结果判定: 官方 video 无 readyState 且无 src = 卡死, 达阈值重载页面 */
+    private fun selfHealCheck(res: String?) {
+        if (res == null) return
+        playingOk = rsRe.find(res)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { it >= 1 } ?: false
+        val stalled = stallRe.containsMatchIn(res)
+        val now = System.currentTimeMillis()
+        if (stalled) {
+            if (stallSince == 0L) {
+                stallSince = now
+                setStage("正在等待直播授权…")
+                Log.i(TAG, "stall since set")
+            }
+            val elapsed = now - stallSince
+            if (elapsed >= (selfHeals + 1) * STALL_RELOAD_MS && selfHeals < MAX_SELF_HEAL) {
+                selfHeals++
+                Log.w(TAG, "self-heal reload #$selfHeals (stalled ${elapsed}ms)")
+                stallSince = 0L
+                injected = false
+                web.stopLoading()
+                handler.postDelayed({ web.reload() }, 50L)
+            }
+        } else {
+            stallSince = 0L
+        }
+    }
+
+    /** 切台 20s 内没等到 vplaying = 官方 SPA 卡住, 重载页面 (最多 3 次) */
+    private fun armNavWatch() {
+        cancelNavWatch()
+        val r = Runnable {
+            navWatch = null
+            if (!probing || navHeals >= MAX_NAV_HEAL) return@Runnable
+            navHeals++
+            Log.w(TAG, "nav-watch: switch stuck 20s -> reload #$navHeals")
+            setStage("加载受阻, 正在自动恢复…")
+            showNativeMask(true)
+            web.stopLoading()
+            handler.postDelayed({ web.reload() }, 50L)
+        }
+        navWatch = r
+        handler.postDelayed(r, 20_000L)
+    }
+
+    private fun cancelNavWatch() {
+        navWatch?.let { handler.removeCallbacks(it) }
+        navWatch = null
+    }
+
+    /* ===================== 生命周期 / 输入 ===================== */
+
+    override fun onStart() {
+        super.onStart()
+        if (ListenService.running) {
+            ListenService.stop(this)
+            web.evaluateJavascript(
+                "try{window.__lxCctv&&(window.__lxCctv.listening=false)}catch(e){}", null
+            )
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPicture: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPicture, newConfig)
+        Log.i(TAG, "pip: $isInPictureInPicture")
+        web.evaluateJavascript(
+            "try{window.__lxDpip&&window.__lxDpip($isInPictureInPicture)}catch(e){}", null
+        )
+    }
+
+    /** BACK 先交给 JS 逐级关浮窗; JS 返回 none 才走"2s 内两次退出" */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val now = System.currentTimeMillis()
+        web.evaluateJavascript("try{window.__lxDpad&&window.__lxDpad('back')}catch(e){'none'}") { v ->
+            if (v == null || v.contains("none")) {
+                if (now - lastBackAt < 2000) {
+                    @Suppress("DEPRECATION")
+                    super.onBackPressed()
+                } else {
+                    lastBackAt = now
+                }
+            }
+        }
+    }
+
+    override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
+        if (ev.action == KeyEvent.ACTION_DOWN) {
+            val code = ev.keyCode
+            Log.d(TAG, "keyevent: $code")
+            if (PAD_KEYS.contains(code)) {
+                web.evaluateJavascript(
+                    "try{window.__lxDpad&&window.__lxDpad('key_$code')}catch(e){}", null
+                )
+                return true
+            }
+            if (code in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
+                web.evaluateJavascript(
+                    "try{window.__lxDpad&&window.__lxDpad('num_${code - KeyEvent.KEYCODE_0}')}catch(e){}",
+                    null
+                )
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(ev)
+    }
+
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                )
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+    }
+
+    override fun onDestroy() {
+        probing = false
+        handler.removeCallbacks(probeRunnable)
+        probeTimeout?.let { handler.removeCallbacks(it) }
+        web.destroy()
+        super.onDestroy()
+    }
+}
