@@ -921,14 +921,18 @@
     /* 顶部 Tab 条 (频道/EPG 共用: 等宽分段控制, 全部可见) */
     ".lxm-tabs{display:flex;gap:6px;padding:calc(10px + env(safe-area-inset-top)) 12px 8px;" +
       "flex-shrink:0;touch-action:pan-x}\n" +
-    ".lxm-tab2{flex:1;min-width:0;padding:9px 2px;border-radius:12px;border:none;" +
+    ".lxm-tab2{flex:1;min-width:0;padding:9px 6px;border-radius:12px;border:none;position:relative;" +
       "background:rgba(40,52,88,.38);color:#9db4e8;font-size:13.5px;font-weight:500;" +
-      "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}\n" +
+      "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;" +
+      "display:flex;align-items:center;justify-content:center;gap:5px}\n" +
     ".lxm-tab2.on{background:rgba(79,124,255,.5);color:#fff;font-weight:700;" +
       "box-shadow:0 2px 14px rgba(79,124,255,.35)}\n" +
-    ".lxm-tab2 i{font-style:normal;font-size:10px;opacity:.75;display:block;margin-top:1px}\n" +
-    ".lxm-tab2 b{display:inline-block;min-width:15px;padding:0 4px;margin-left:3px;" +
-      "border-radius:8px;background:rgba(79,124,255,.55);font-size:10px;line-height:14px;color:#fff}\n" +
+    ".lxm-tab2 i{font-style:normal;font-size:10.5px;opacity:.7;display:inline-block;margin:0;" +
+      "font-variant-numeric:tabular-nums}\n" +
+    /* 预约角标: 绝对定位到右侧, 让"预约"两个字在按钮里真正居中 */
+    ".lxm-tab2 b{position:absolute;right:7px;top:50%;transform:translateY(-50%);" +
+      "min-width:14px;padding:0 4px;border-radius:8px;background:rgba(79,124,255,.55);" +
+      "font-size:10px;line-height:14px;color:#fff;font-weight:500}\n" +
     /* 频道行 */
     ".lxm-ch{display:flex;align-items:center;gap:12px;padding:13px 12px;border-radius:14px}\n" +
     ".lxm-ch:active{background:rgba(79,124,255,.18)}\n" +
@@ -1719,7 +1723,7 @@
         label + '<i>' + (d.getMonth() + 1) + '/' + d.getDate() + '</i></button>';
     }
     html += '<button class="lxm-tab2' + (M.epgTab === "res" ? " on" : "") + '" data-off="res">' +
-      '预约<b>' + (res.length ? res.length : "") + '</b></button>';
+      '预约' + (res.length ? '<b>' + res.length + '</b>' : '') + '</button>';
     if (tabsBox) tabsBox.innerHTML = html;
 
     var body = document.getElementById("lxm-epg-body");
