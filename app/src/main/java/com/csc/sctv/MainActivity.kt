@@ -169,7 +169,7 @@ class MainActivity : Activity() {
         setContentView(frame)
 
         showNativeMask(true)
-        hideSystemBars()
+        keepSystemBars()
 
         val home = homeUrl()
         Log.i(TAG, "UA=${web.settings.userAgentString}")
@@ -745,24 +745,34 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(ev)
     }
 
-    private fun hideSystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    /**
+     * 保留系统栏 (状态栏 + 任务栏/导航栏)。
+     * 车机上原来一进来就 hide(systemBars) 进沉浸式, 全屏播放时连状态栏和底部任务栏一起没了,
+     * 用户要求留着; 这里改成显式 show, 并让内容自己避让系统栏 (setDecorFitsSystemWindows = true)。
+     */
+    private fun keepSystemBars() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(true)
+                window.insetsController?.let {
+                    it.show(WindowInsets.Type.systemBars())
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                )
+            window.statusBarColor = Color.BLACK
+            window.navigationBarColor = Color.BLACK
+        } catch (e: Throwable) {
+            Log.w(TAG, "keepSystemBars", e)
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 有些车机会在切前台/退出小窗时把系统栏又隐藏掉, 拿到焦点再确认一次
+        if (hasFocus) keepSystemBars()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

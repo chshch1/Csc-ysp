@@ -38,6 +38,10 @@
 
 ---
 
+## 🆕 v0.1.3 更新要点
+
+- **保留状态栏与任务栏**：原来是 `windowFullscreen=true` + `hideSystemBars()` 全沉浸，车机上连状态栏和底部任务栏一起没了。现在主题不再 `windowFullscreen`，`keepSystemBars()` 用 `setDecorFitsSystemWindows(true)` + `insetsController.show(systemBars())` 显式保留，两个栏底色调纯黑融入画面；`onWindowFocusChanged` 再确认一次，防止车机切前台后又被系统隐藏。内容自动避让两栏高度。
+
 ## 🆕 v0.1.2 更新要点
 
 - **回看用官网自己的时移入口**：`h5_shield.js` 支持 `?stime=<10 位秒>`，读进 `playerParas.st` 再 `createLivePlayer`，页面直接停在这一期节目起点。EPG 点回看时把 `s0` 一起传下去，回看页地址变成 `https://tv.cctv.com/live/<slug>/?stime=<s0>`，不再只传 slug 停在"现在"。
@@ -262,6 +266,7 @@ gh secret set KEY_PASSWORD --body '******'
 ## 📚 更多文档
 
 - [功能分析](docs/功能分析.md)：逆向分析原包后的能力拆解与实现路径。
+- [发布说明 v0.1.3](docs/发布说明_v0.1.3.md)：全屏播放保留状态栏与任务栏。
 - [发布说明 v0.1.2](docs/发布说明_v0.1.2.md)：回看改用官网 `?stime=` 时移入口，节目单抽屉取当天全天。
 - [发布说明 v0.1.1](docs/发布说明_v0.1.1.md)：回看打开即定位到点开的那一期节目。
 - [发布说明 v0.1.0](docs/发布说明_v0.1.0.md)：首发能力清单、已知限制与归零前的迭代记录。
