@@ -38,6 +38,10 @@
 
 ---
 
+## 🆕 v0.1.4 更新要点
+
+- **方控上一曲/下一曲恢复切台**：这两个键是媒体键语义（87/88），Android 只派给当前活跃的媒体会话；原来只有「听电视」服务里建会话，而 `onStart` 一回到前台就把服务停了，键就落到别的应用上。现在前台自己挂一个 `MediaSession("SctvUi")`（`onStart` 激活 / `onStop` 无听电视时释放 / `onDestroy` release，服务在跑时自动让位），回调统一转 `__lxMediaCmd`；同时 87/88/166/167 在没有浮层时先清残留焦点再切台，并加 350ms 去重闸门，避免"按键事件 + 会话"双跳。
+
 ## 🆕 v0.1.3 更新要点
 
 - **保留状态栏与任务栏**：原来是 `windowFullscreen=true` + `hideSystemBars()` 全沉浸，车机上连状态栏和底部任务栏一起没了。现在主题不再 `windowFullscreen`，`keepSystemBars()` 用 `setDecorFitsSystemWindows(true)` + `insetsController.show(systemBars())` 显式保留，两个栏底色调纯黑融入画面；`onWindowFocusChanged` 再确认一次，防止车机切前台后又被系统隐藏。内容自动避让两栏高度。
@@ -266,6 +270,7 @@ gh secret set KEY_PASSWORD --body '******'
 ## 📚 更多文档
 
 - [功能分析](docs/功能分析.md)：逆向分析原包后的能力拆解与实现路径。
+- [发布说明 v0.1.4](docs/发布说明_v0.1.4.md)：方控上一曲/下一曲恢复切台（前台常驻媒体会话）。
 - [发布说明 v0.1.3](docs/发布说明_v0.1.3.md)：全屏播放保留状态栏与任务栏。
 - [发布说明 v0.1.2](docs/发布说明_v0.1.2.md)：回看改用官网 `?stime=` 时移入口，节目单抽屉取当天全天。
 - [发布说明 v0.1.1](docs/发布说明_v0.1.1.md)：回看打开即定位到点开的那一期节目。

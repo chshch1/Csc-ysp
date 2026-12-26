@@ -1607,6 +1607,14 @@
   }
 
   /* 听电视服务/媒体通知 -> JS 媒体指令 */
+  /* 同一次方控按键可能同时走"按键事件"和"媒体会话"两条路, 350ms 内只切一次 */
+  function ckStepGate() {
+    var now = Date.now();
+    if (now - (Lx._lastStepAt || 0) < 350) return false;
+    Lx._lastStepAt = now;
+    return true;
+  }
+
   window.__lxMediaCmd = function (cmd) {
     try {
       dbg("media cmd " + cmd);
@@ -1620,8 +1628,10 @@
         togglePlay();
       } else if (cmd === "next") {
         // 与按键路径保持同一约定: "next" 落到上一个频道 (方控右), "prev" 落到下一个频道 (方控左)
+        if (!ckStepGate()) return;
         stepChannel(-1);
       } else if (cmd === "prev") {
+        if (!ckStepGate()) return;
         stepChannel(1);
       } else if (cmd === "stop") {
         Lx.userPause = true;
@@ -2475,11 +2485,17 @@
       // 方向约定 (比亚迪车机实测): 方控"左"发 MEDIA_PREVIOUS(87), "右"发 MEDIA_NEXT(88);
       // 按用户要求左右互换 —— 右=上一个频道, 左=下一个频道; CH+ / CH- 跟随同一约定 (CH+=下一个)
       if (ev === "key_166" || ev === "key_87") {            // CH+ / 方控左(MEDIA_PREVIOUS) -> 下一个频道
-        if (anyOpen || dpadFocus) { dpadMove(0, 1); return; }
+        // 只在浮层里才移焦点: 之前是 anyOpen || dpadFocus, 只要 focus 箱子没清掉,
+        // 方控上一曲/下一曲就变成"移动看不见的焦点", 表现就是按了不切台
+        if (anyOpen) { dpadMove(0, 1); return; }
+        if (dpadFocus) dpadSetFocus(null);
+        if (!ckStepGate()) return;
         stepChannel(-chUpDelta()); showOSD(chNameOf(Lx.currentPid)); return;
       }
       if (ev === "key_167" || ev === "key_88") {            // CH- / 方控右(MEDIA_NEXT) -> 上一个频道
-        if (anyOpen || dpadFocus) { dpadMove(0, -1); return; }
+        if (anyOpen) { dpadMove(0, -1); return; }
+        if (dpadFocus) dpadSetFocus(null);
+        if (!ckStepGate()) return;
         stepChannel(chUpDelta()); showOSD(chNameOf(Lx.currentPid)); return;
       }
       if (ev === "key_82") {                               // MENU

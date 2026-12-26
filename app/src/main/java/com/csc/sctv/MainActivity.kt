@@ -7,6 +7,9 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -91,6 +94,14 @@ class MainActivity : Activity() {
     private lateinit var nativeMask: FrameLayout
     private lateinit var web: WebView
     private lateinit var stageText: TextView
+
+    /**
+     * 前台常驻的媒体会话: 比亚迪方控的"上一曲/下一曲"是媒体键语义,
+     * 系统只把媒体键派给"当前活跃的媒体会话"。听电视服务在切回前台时会被关掉,
+     * 于是这些键就落到别的应用(原厂音乐)身上, 表现成"上一曲/下一曲不切台"。
+     * 这里在界面可见期间自己挂一个会话兜住它们。
+     */
+    private var uiSession: MediaSession? = null
 
     /** 回看浮层 (内嵌央视网官方时移页): 不另起 Activity, 避免独立页面异常把进程带走 */
     private var ckBox: FrameLayout? = null
@@ -694,6 +705,13 @@ class MainActivity : Activity() {
                 "try{window.__lxCctv&&(window.__lxCctv.listening=false)}catch(e){}", null
             )
         }
+        activateUiSession()
+    }
+
+    override fun onStop() {
+        // 后台且没开听电视时释放会话, 别和别的播放器抢媒体键
+        if (!ListenService.running) deactivateUiSession()
+        super.onStop()
     }
 
     override fun onPictureInPictureModeChanged(
@@ -745,6 +763,63 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(ev)
     }
 
+    /** JS 媒体指令 (与 ListenService 的 js() 同一条链路) */
+    private fun mediaCmd(cmd: String) {
+        Log.i(TAG, "ui media cmd $cmd")
+        web.evaluateJavascript(
+            "try{window.__lxMediaCmd&&window.__lxMediaCmd('$cmd')}catch(e){}", null
+        )
+    }
+
+    private fun activateUiSession() {
+        try {
+            if (uiSession == null) {
+                val s = MediaSession(this, "SctvUi")
+                s.setCallback(object : MediaSession.Callback() {
+                    override fun onSkipToNext() = mediaCmd("next")
+                    override fun onSkipToPrevious() = mediaCmd("prev")
+                    override fun onPlay() = mediaCmd("play")
+                    override fun onPause() = mediaCmd("pause")
+
+                    override fun onMediaButtonEvent(e: Intent): Boolean {
+                        val ke = e.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                        if (ke != null && ke.action == KeyEvent.ACTION_DOWN) {
+                            when (ke.keyCode) {
+                                KeyEvent.KEYCODE_MEDIA_NEXT -> { mediaCmd("next"); return true }
+                                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { mediaCmd("prev"); return true }
+                            }
+                        }
+                        return super.onMediaButtonEvent(e)
+                    }
+                })
+                s.setPlaybackState(
+                    PlaybackState.Builder()
+                        .setActions(
+                            PlaybackState.ACTION_PLAY_PAUSE or
+                                PlaybackState.ACTION_SKIP_TO_NEXT or
+                                PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                        )
+                        .setState(PlaybackState.STATE_PLAYING, 0L, 1f)
+                        .build()
+                )
+                uiSession = s
+            }
+            // 听电视在跑时由服务那边的会话接键, 这里让位, 避免两个会话抢
+            uiSession?.isActive = !ListenService.running
+            Log.i(TAG, "ui session active=${uiSession?.isActive}")
+        } catch (e: Throwable) {
+            Log.w(TAG, "activateUiSession", e)
+        }
+    }
+
+    private fun deactivateUiSession() {
+        try {
+            uiSession?.isActive = false
+        } catch (e: Throwable) {
+            Log.w(TAG, "deactivateUiSession", e)
+        }
+    }
+
     /**
      * 保留系统栏 (状态栏 + 任务栏/导航栏)。
      * 车机上原来一进来就 hide(systemBars) 进沉浸式, 全屏播放时连状态栏和底部任务栏一起没了,
@@ -780,6 +855,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try { uiSession?.release() } catch (e: Throwable) { }
+        uiSession = null
         probing = false
         handler.removeCallbacks(probeRunnable)
         probeTimeout?.let { handler.removeCallbacks(it) }
