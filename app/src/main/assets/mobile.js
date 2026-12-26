@@ -420,11 +420,14 @@
   function canCatchup(pid) {
     return (Lx.catchup || []).indexOf(pid) >= 0;
   }
-  function openCatchup(pid) {
+  /* s0 = 这期节目的开播时间(秒); pname = 节目名 —— 一起传给回看浮层, 打开即定位到这期节目 */
+  function openCatchup(pid, s0, pname) {
     var api = pyApi();
     if (!api || !api.open_catchup) { toast("当前版本不支持回看"); return; }
     try {
-      api.open_catchup(JSON.stringify({ pid: pid, name: chNameOf(pid) })).then(function (r) {
+      api.open_catchup(JSON.stringify({
+        pid: pid, name: chNameOf(pid), s0: s0 || 0, pname: pname || ""
+      })).then(function (r) {
         if (!r || !r.ok) toast("该频道暂无回看源");
       }).catch(function () { toast("回看页打开失败"); });
     } catch (e) { toast("回看页打开失败"); }
@@ -1909,8 +1912,11 @@
       }
       var row2 = e.target.closest(".lxm-epgrow");
       if (row2 && row2.classList.contains("past")) {
-        if (row2.classList.contains("ck")) openCatchup(row2.dataset.pid);
-        else toast("该频道暂无回看源");
+        var nmEl = row2.querySelector(".lxm-eg-n");
+        if (row2.classList.contains("ck")) {
+          openCatchup(row2.dataset.pid, parseInt(row2.dataset.s0, 10) || 0,
+            nmEl ? nmEl.textContent.trim() : "");
+        } else toast("该频道暂无回看源");
         return;
       }
       if (row2 && row2.classList.contains("live")) {

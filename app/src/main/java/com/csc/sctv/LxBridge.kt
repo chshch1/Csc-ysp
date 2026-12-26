@@ -75,7 +75,7 @@ class LxBridge(
     /* ===================== 版本 / 频道 / 状态 ===================== */
 
     @JavascriptInterface
-    fun getVersion(): String = "0.1.0"
+    fun getVersion(): String = "0.1.1"
 
     /** 内置频道表 (assets/channels.json), 原样透传给前端 */
     @JavascriptInterface
@@ -150,9 +150,13 @@ class LxBridge(
             val o = JSONObject(json)
             val pid = o.optString("pid", "")
             val name = o.optString("name", "")
+            // 点开的那一期节目: s0 = 开播时间(秒), pname = 节目名 -> 回看页打开即定位到它
+            val s0 = o.optLong("s0", 0L)
+            val pname = o.optString("pname", "")
             val slug = CATCHUP_SLUGS[pid] ?: return "{\"ok\":false,\"why\":\"no_source\"}"
             // 不新开 Activity: 直接在壳层盖浮层, 页面异常不牵连主进程
-            (act as? MainActivity)?.openCatchupOverlay(slug, name) ?: return "{\"ok\":false,\"why\":\"no_activity\"}"
+            (act as? MainActivity)?.openCatchupOverlay(slug, name, pname, s0)
+                ?: return "{\"ok\":false,\"why\":\"no_activity\"}"
             "{\"ok\":true}"
         } catch (e: Exception) {
             Log.e(TAG, "open_catchup", e)

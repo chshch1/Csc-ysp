@@ -71,7 +71,8 @@
       ".sctv-ck-row .n{color:#e8eefc;font-size:14px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".sctv-ck-row .b{flex:0 0 auto;color:#9db8ff;font-size:12px;padding:5px 10px;border-radius:9px;" +
         "border:1px solid rgba(79,124,255,.45)}",
-      ".sctv-ck-row .b.on{color:#ff8b96;border-color:rgba(255,77,94,.45)}"
+      ".sctv-ck-row .b.on{color:#ff8b96;border-color:rgba(255,77,94,.45)}",
+      ".sctv-ck-row.cur{background:rgba(79,124,255,.26);box-shadow:inset 0 0 0 1px rgba(125,155,255,.55)}"
     ].join("\n");
     var s = document.createElement("style");
     s.id = "sctv-crop-css";
@@ -121,7 +122,9 @@
       var nameEl = li.querySelector("a.txt");
       var isLive = /(^|\s)cur(\s|$)/.test(li.className || "");
       var row = document.createElement("div");
-      row.className = "sctv-ck-row" + (isLive ? " live" : "");
+      var tgt = ckTarget();
+      var hit = tgt && !isLive && liMm(li) >= 0 && Math.abs(liMm(li) - mmOf(tgt.t0)) <= 1;
+      row.className = "sctv-ck-row" + (isLive ? " live" : "") + (hit ? " cur" : "");
 
       var t = document.createElement("span");
       t.className = "t";
@@ -145,6 +148,71 @@
 
     document.body.appendChild(box);
   }
+
+  /* ---------- 4.5 打开即定位到点开的那一期节目 ----------
+   * 央视网的"回看"落地其实是时移播放器, 默认停在直播位置, 用户必须自己在进度条上拖。
+   * 原生把节目的开播时间塞在 URL 的 hash 里 (#sctv_t0=秒&sctv_pn=节目名),
+   * 这里等页面自己的节目单(#jiemu)渲染出来, 找到时间对得上的那条 li, 点它的"回看"按钮,
+   * 页面自己就会跳到这期节目的起点 —— 不猜时移偏移, 也不去动播放器内部。
+   */
+
+  function ckTarget() {
+    var h = location.hash || "";
+    var m = /sctv_t0=(\d+)/.exec(h);
+    if (!m) return null;
+    var t0 = parseInt(m[1], 10) || 0;
+    if (!t0) return null;
+    var pn = /sctv_pn=([^&]*)/.exec(h);
+    var name = "";
+    try { name = pn ? decodeURIComponent(pn[1].replace(/\+/g, " ")) : ""; } catch (e) { name = ""; }
+    return { t0: t0, name: name };
+  }
+
+  function mmOf(sec) {
+    var d = new Date(sec * 1000);
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
+  function liMm(li) {
+    var el = li.querySelector("span");
+    var m = /(\d{1,2}):(\d{2})/.exec(el ? (el.textContent || "") : "");
+    return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1;
+  }
+
+  var CKbj = {};
+  function findProg(t) {
+    var jm = document.getElementById("jiemu");
+    if (!jm) return null;
+    var items = Array.prototype.slice.call(jm.querySelectorAll("li"));
+    if (!items.length) return null;
+    var want = mmOf(t.t0), byName = null;
+    for (var i = 0; i < items.length; i++) {
+      var li = items[i], mm = liMm(li);
+      if (mm >= 0 && Math.abs(mm - want) <= 1 && li.querySelector("a.btn")) return li;
+      if (!byName && t.name) {
+        var te = li.querySelector("a.txt");
+        var n = te ? (te.textContent || "").replace(/\s+/g, "") : "";
+        if (n && n.indexOf(t.name.replace(/\s+/g, "")) >= 0 && li.querySelector("a.btn")) byName = li;
+      }
+    }
+    return byName;
+  }
+
+  CKbj.seeked = false;
+  CKbj.tries = 0;
+  function autoSeek() {
+    var t = ckTarget();
+    if (!t || CKbj.seeked) return;
+    if (CKbj.tries > 26) {                    // 约 15s 还没匹配上: 摊开节目单让用户自己点
+      if (!CKbj.opened) { CKbj.opened = true; openPanel(); }
+      return;
+    }
+    var li = findProg(t);
+    if (!li) { CKbj.tries++; setTimeout(autoSeek, 560); return; }
+    CKbj.seeked = true;
+    try { li.querySelector("a.btn").click(); } catch (e) {}
+  }
+  window.__sctvCkSeek = function () { CKbj.seeked = false; CKbj.tries = 0; CKbj.opened = false; autoSeek(); };
 
   function ensureBtn() {
     if (document.getElementById("sctv-ck-btn")) return;
@@ -173,6 +241,7 @@
       prune();
       ensureBtn();
       scheduleFit();
+      autoSeek();
     } catch (e) {}
   };
 

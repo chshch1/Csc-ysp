@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -457,7 +458,7 @@ class MainActivity : Activity() {
      * 不新开 Activity: 独立页面一旦初始化异常会直接带走整个进程 (2026-12-25 用户反馈"点回看自动退出"),
      * 浮层方案下出错最多是这一层空白, 直播还在后面, 返回即可。
      */
-    fun openCatchupOverlay(slug: String, title: String) {
+    fun openCatchupOverlay(slug: String, title: String, pname: String = "", s0: Long = 0L) {
         if (ckBox != null) return
         handler.post {
             try {
@@ -480,7 +481,7 @@ class MainActivity : Activity() {
                     topMargin = -dpPx(28)
                 })
                 loading.addView(TextView(this@MainActivity).apply {
-                    text = "$title 加载中…"
+                    text = if (pname.isNotEmpty()) "$title · $pname 加载中…" else "$title 加载中…"
                     textSize = 15f
                     setTextColor(Color.parseColor("#E8EEFF"))
                     gravity = android.view.Gravity.CENTER
@@ -511,7 +512,8 @@ class MainActivity : Activity() {
                 box.addView(loading, FrameLayout.LayoutParams(-1, -1))
 
                 val tip = TextView(this).apply {
-                    text = "回看 · $title　｜　右上「节目单」选时段，返回键退出"
+                    text = (if (pname.isNotEmpty()) "回看 · $title · $pname" else "回看 · $title") +
+                        "　｜　右上「节目单」选时段，返回键退出"
                     textSize = 12.5f
                     setTextColor(Color.parseColor("#E6ECFF"))
                     setBackgroundColor(Color.parseColor("#B3000000"))
@@ -555,8 +557,15 @@ class MainActivity : Activity() {
                 )
                 handler.postDelayed({ hideLoadingOnce() }, 15000L)   // 兜底: 页面再慢也别一直转圈
 
-                val url = "https://tv.cctv.com/live/$slug/"
-                Log.i(TAG, "catchup overlay load $url")
+                // hash 里带上目标节目: 页面不会把它发给服务器, 页面内 catchup_crop.js 读它自动定位
+                val hash = if (s0 > 0) buildString {
+                    append("#sctv_t0=").append(s0)
+                    if (pname.isNotEmpty()) {
+                        append("&sctv_pn=").append(Uri.encode(pname))
+                    }
+                } else ""
+                val url = "https://tv.cctv.com/live/$slug/$hash"
+                Log.i(TAG, "catchup overlay load $url (pname=$pname s0=$s0)")
                 wv.loadUrl(url)
             } catch (e: Throwable) {
                 Log.e(TAG, "openCatchupOverlay failed", e)
