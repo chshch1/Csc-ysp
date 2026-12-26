@@ -72,7 +72,8 @@
       ".sctv-ck-row .b{flex:0 0 auto;color:#9db8ff;font-size:12px;padding:5px 10px;border-radius:9px;" +
         "border:1px solid rgba(79,124,255,.45)}",
       ".sctv-ck-row .b.on{color:#ff8b96;border-color:rgba(255,77,94,.45)}",
-      ".sctv-ck-row.cur{background:rgba(79,124,255,.26);box-shadow:inset 0 0 0 1px rgba(125,155,255,.55)}"
+      ".sctv-ck-row.cur{background:rgba(79,124,255,.26);box-shadow:inset 0 0 0 1px rgba(125,155,255,.55)}",
+      ".sctv-ck-tip{color:#7d9bff;font-size:12.5px;padding:18px 10px;text-align:center}"
     ].join("\n");
     var s = document.createElement("style");
     s.id = "sctv-crop-css";
@@ -92,20 +93,179 @@
     p.style.zoom = z.toFixed(4);
   }
 
-  /* ---------- 4. 自绘节目单抽屉 (数据取自页面 #jiemu, 点击触发页面自己的回看) ---------- */
+  /* ---------- 4. 自绘节目单抽屉 ----------
+   * 页面自己的 #jiemu 只渲染当前几档, 这里改成直接问央视网 EPG 接口要"当天全天节目单"
+   * (JSONP, 因为本脚本跑在 tv.cctv.com 里, 跨域只能走 JSONP), 拿不到再退回 #jiemu。
+   * 点任意一档: 把开播时间写进页面全局的 playerParas.st, 再调页面自己的 createLivePlayer,
+   * 等价于点页面自带的"回看"按钮, 但不受页面只渲染几档的限制。
+   */
 
   function closePanel() {
     var p = document.getElementById("sctv-ck-panel");
     if (p) p.remove();
   }
 
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+
+  function slugOf() {
+    var m = /\/live\/([a-z0-9]+)/i.exec(location.pathname || "");
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  /* 目标: 原生写进 URL 的 stime(开播秒) 与节目名 */
+  function ckTarget() {
+    var q = location.search || "";
+    var m = /[?&]stime=(\d{6,})/.exec(q);
+    if (!m) return null;
+    var t0 = parseInt(m[1], 10) || 0;
+    if (!t0) return null;
+    var pn = /[?&]sctv_pn=([^&]*)/.exec(q);
+    var name = "";
+    try { name = pn ? decodeURIComponent(pn[1].replace(/\+/g, " ")) : ""; } catch (e) { name = ""; }
+    return { t0: t0, name: name };
+  }
+
+  function dayOf(sec) {
+    var d = new Date((sec || Math.floor(Date.now() / 1000)) * 1000);
+    return "" + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
+  }
+
+  function hhmm(sec) {
+    var d = new Date(sec * 1000);
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  /* JSONP: <script src="...&cb=name"> */
+  var jpSeq = 0;
+  function jsonp(url, cb) {
+    var name = "sctvCkCb" + (++jpSeq) + "_" + (Date.now() % 100000);
+    var sc = document.createElement("script");
+    sc.setAttribute("data-sctv-own", "1");
+    var fired = false;
+    window[name] = function (data) {
+      if (fired) return;
+      fired = true;
+      try { delete window[name]; } catch (e) { window[name] = void 0; }
+      try { sc.remove(); } catch (e) {}
+      cb(data);
+    };
+    sc.onerror = function () {
+      if (fired) return;
+      fired = true;
+      try { sc.remove(); } catch (e) {}
+      cb(null);
+    };
+    sc.src = url + "&cb=" + name;
+    document.head.appendChild(sc);
+    setTimeout(function () {
+      if (fired) return;
+      fired = true;
+      try { sc.remove(); } catch (e) {}
+      cb(null);
+    }, 9000);
+  }
+
+  function fetchEpg(cb) {
+    var slug = slugOf();
+    if (!slug) { cb(null); return; }
+    var t = ckTarget();
+    var day = dayOf(t ? t.t0 : 0);
+    jsonp("https://api.cntv.cn/epg/getEpgInfoByChannelNew?c=" + encodeURIComponent(slug) +
+      "&serviceId=tvcctv&t=jsonp&d=" + day, function (data) {
+        try {
+          var list = data && data.data && data.data[slug] && data.data[slug].list;
+          if (!list || !list.length) { cb(null); return; }
+          var out = list.map(function (o) {
+            return {
+              s: parseInt(o.startTime, 10) || 0,
+              e: parseInt(o.endTime, 10) || 0,
+              n: String(o.title || "").trim()
+            };
+          }).filter(function (o) { return o.s > 0; });
+          cb(out.length ? out : null);
+        } catch (e) { cb(null); }
+      });
+  }
+
+  /* 跳到某一档: 走页面自己的播放器参数 + 重建, 等价于点页面的"回看" */
+  function jumpTo(sec) {
+    var pp = window.playerParas, fn = window.createLivePlayer;
+    if (pp && typeof fn === "function") {
+      try {
+        pp.ruleVisible = true;
+        pp.st = String(sec);
+        fn(pp);
+        return true;
+      } catch (e) {}
+    }
+    return false;                       // 兜底交给 #jiemu 的按钮
+  }
+
+  function jumpLive() {
+    var pp = window.playerParas, fn = window.createLivePlayer;
+    if (!pp || typeof fn !== "function") return false;
+    try {
+      pp.ruleVisible = true;
+      pp.st = "";
+      var p = document.getElementById("player");
+      if (p) p.innerHTML = "";
+      setTimeout(function () { try { fn(pp); } catch (e) {} }, 260);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function pageLiBySec(sec) {
+    var jm = document.getElementById("jiemu");
+    if (!jm) return null;
+    var items = Array.prototype.slice.call(jm.querySelectorAll("li"));
+    for (var i = 0; i < items.length; i++) {
+      var b = items[i].querySelector("a.btn");
+      var st = b ? parseInt(b.getAttribute("starttime"), 10) : 0;
+      if (st && Math.abs(st - sec) <= 90) return items[i];
+    }
+    return null;
+  }
+
+  function mkRow(tText, nText, bText, cls, onclick) {
+    var row = document.createElement("div");
+    row.className = "sctv-ck-row" + (cls ? " " + cls : "");
+    var t = document.createElement("span");
+    t.className = "t"; t.textContent = tText;
+    var n = document.createElement("span");
+    n.className = "n"; n.textContent = nText;
+    var b = document.createElement("span");
+    b.className = "b" + (cls === "live" ? " on" : "");
+    b.textContent = bText;
+    row.appendChild(t); row.appendChild(n); row.appendChild(b);
+    if (onclick) row.onclick = onclick;
+    return row;
+  }
+
+  /* 从 #jiemu 兜底渲染 (接口失败 / 频道对不上时) */
+  function fillFromPage(box) {
+    var jm = document.getElementById("jiemu");
+    if (!jm) return false;
+    var items = Array.prototype.slice.call(jm.querySelectorAll("li"));
+    if (!items.length) return false;
+    items.forEach(function (li) {
+      var btn = li.querySelector("a.btn");
+      var timeEl = li.querySelector("span");
+      var nameEl = li.querySelector("a.txt");
+      var isLive = /(^|\s)cur(\s|$)/.test(li.className || "");
+      var row = mkRow(timeEl ? timeEl.textContent.trim() : "",
+        nameEl ? nameEl.textContent.trim() : (li.textContent || "").trim(),
+        isLive ? "直播中" : "回看", isLive ? "live" : "", function () {
+          closePanel();
+          if (isLive) { jumpLive(); return; }
+          if (btn) { try { btn.click(); } catch (e) {} }
+        });
+      box.appendChild(row);
+    });
+    return true;
+  }
+
   function openPanel() {
     closePanel();
-    var jm = document.getElementById("jiemu");
-    if (!jm) return;
-    var items = Array.prototype.slice.call(jm.querySelectorAll("li"));
-    if (!items.length) return;
-
     var box = document.createElement("div");
     box.id = "sctv-ck-panel";
     box.setAttribute("data-sctv-own", "1");
@@ -116,103 +276,54 @@
     head.querySelector(".x").onclick = closePanel;
     box.appendChild(head);
 
-    items.forEach(function (li) {
-      var btn = li.querySelector("a.btn");
-      var timeEl = li.querySelector("span");
-      var nameEl = li.querySelector("a.txt");
-      var isLive = /(^|\s)cur(\s|$)/.test(li.className || "");
-      var row = document.createElement("div");
-      var tgt = ckTarget();
-      var hit = tgt && !isLive && liMm(li) >= 0 && Math.abs(liMm(li) - mmOf(tgt.t0)) <= 1;
-      row.className = "sctv-ck-row" + (isLive ? " live" : "") + (hit ? " cur" : "");
-
-      var t = document.createElement("span");
-      t.className = "t";
-      t.textContent = timeEl ? timeEl.textContent.trim() : "";
-      var n = document.createElement("span");
-      n.className = "n";
-      n.textContent = nameEl ? nameEl.textContent.trim() : (li.textContent || "").trim();
-      var b = document.createElement("span");
-      b.className = "b" + (isLive ? " on" : "");
-      b.textContent = isLive ? "直播中" : "回看";
-
-      row.appendChild(t); row.appendChild(n); row.appendChild(b);
-      if (!isLive && btn) {
-        row.onclick = function () {
-          closePanel();
-          try { btn.click(); } catch (e) {}
-        };
-      }
-      box.appendChild(row);
-    });
-
+    var tip = document.createElement("div");
+    tip.className = "sctv-ck-tip";
+    tip.textContent = "节目单加载中…";
+    box.appendChild(tip);
     document.body.appendChild(box);
-  }
 
-  /* ---------- 4.5 打开即定位到点开的那一期节目 ----------
-   * 央视网的"回看"落地其实是时移播放器, 默认停在直播位置, 用户必须自己在进度条上拖。
-   * 原生把节目的开播时间塞在 URL 的 hash 里 (#sctv_t0=秒&sctv_pn=节目名),
-   * 这里等页面自己的节目单(#jiemu)渲染出来, 找到时间对得上的那条 li, 点它的"回看"按钮,
-   * 页面自己就会跳到这期节目的起点 —— 不猜时移偏移, 也不去动播放器内部。
-   */
-
-  function ckTarget() {
-    var h = location.hash || "";
-    var m = /sctv_t0=(\d+)/.exec(h);
-    if (!m) return null;
-    var t0 = parseInt(m[1], 10) || 0;
-    if (!t0) return null;
-    var pn = /sctv_pn=([^&]*)/.exec(h);
-    var name = "";
-    try { name = pn ? decodeURIComponent(pn[1].replace(/\+/g, " ")) : ""; } catch (e) { name = ""; }
-    return { t0: t0, name: name };
-  }
-
-  function mmOf(sec) {
-    var d = new Date(sec * 1000);
-    return d.getHours() * 60 + d.getMinutes();
-  }
-
-  function liMm(li) {
-    var el = li.querySelector("span");
-    var m = /(\d{1,2}):(\d{2})/.exec(el ? (el.textContent || "") : "");
-    return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1;
-  }
-
-  var CKbj = {};
-  function findProg(t) {
-    var jm = document.getElementById("jiemu");
-    if (!jm) return null;
-    var items = Array.prototype.slice.call(jm.querySelectorAll("li"));
-    if (!items.length) return null;
-    var want = mmOf(t.t0), byName = null;
-    for (var i = 0; i < items.length; i++) {
-      var li = items[i], mm = liMm(li);
-      if (mm >= 0 && Math.abs(mm - want) <= 1 && li.querySelector("a.btn")) return li;
-      if (!byName && t.name) {
-        var te = li.querySelector("a.txt");
-        var n = te ? (te.textContent || "").replace(/\s+/g, "") : "";
-        if (n && n.indexOf(t.name.replace(/\s+/g, "")) >= 0 && li.querySelector("a.btn")) byName = li;
-      }
-    }
-    return byName;
-  }
-
-  CKbj.seeked = false;
-  CKbj.tries = 0;
-  function autoSeek() {
     var t = ckTarget();
-    if (!t || CKbj.seeked) return;
-    if (CKbj.tries > 26) {                    // 约 15s 还没匹配上: 摊开节目单让用户自己点
-      if (!CKbj.opened) { CKbj.opened = true; openPanel(); }
-      return;
-    }
-    var li = findProg(t);
-    if (!li) { CKbj.tries++; setTimeout(autoSeek, 560); return; }
-    CKbj.seeked = true;
-    try { li.querySelector("a.btn").click(); } catch (e) {}
+    fetchEpg(function (list) {
+      try { tip.remove(); } catch (e) {}
+      if (!list) {
+        if (!fillFromPage(box)) {
+          var e = document.createElement("div");
+          e.className = "sctv-ck-tip";
+          e.textContent = "节目单暂不可用";
+          box.appendChild(e);
+        }
+        return;
+      }
+      var now = Math.floor(Date.now() / 1000);
+      var curSec = t ? t.t0 : now;        // "当前正在看的" = 打开时定位到的那一刻
+      var curRow = null;
+      list.forEach(function (p) {
+        var isLive = p.s <= now && (!p.e || now < p.e);
+        var isCur = p.s <= curSec && (!p.e || curSec < p.e);
+        var future = p.s > now;
+        var row = mkRow(hhmm(p.s), p.n,
+          isLive ? "直播中" : (future ? "未播" : "回看"),
+          (isLive ? "live" : "") + (isCur ? " cur" : ""),
+          function () {
+            closePanel();
+            var ok = jumpTo(p.s);
+            if (!ok) {
+              var li = pageLiBySec(p.s);
+              var b = li && li.querySelector("a.btn");
+              if (b) { try { b.click(); } catch (e) {} }
+            }
+          });
+        if (future) { row.style.opacity = ".5"; row.onclick = function () { closePanel(); }; }
+        if (isCur) curRow = row;
+        box.appendChild(row);
+      });
+      if (curRow) {
+        setTimeout(function () {
+          try { box.scrollTop = Math.max(0, curRow.offsetTop - 74); } catch (e) {}
+        }, 60);
+      }
+    });
   }
-  window.__sctvCkSeek = function () { CKbj.seeked = false; CKbj.tries = 0; CKbj.opened = false; autoSeek(); };
 
   function ensureBtn() {
     if (document.getElementById("sctv-ck-btn")) return;
@@ -241,7 +352,6 @@
       prune();
       ensureBtn();
       scheduleFit();
-      autoSeek();
     } catch (e) {}
   };
 

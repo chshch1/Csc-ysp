@@ -557,14 +557,17 @@ class MainActivity : Activity() {
                 )
                 handler.postDelayed({ hideLoadingOnce() }, 15000L)   // 兜底: 页面再慢也别一直转圈
 
-                // hash 里带上目标节目: 页面不会把它发给服务器, 页面内 catchup_crop.js 读它自动定位
-                val hash = if (s0 > 0) buildString {
-                    append("#sctv_t0=").append(s0)
+                // ?stime=<10 位秒> 是央视网 h5_shield.js 自己的时移入口: 它读 stime 写进
+                // playerParas.st 再 createLivePlayer, 页面直接停在这期节目的起点。
+                // 此前只传 slug, 打开永远是"现在", 才需要在进度条上自己拖。
+                // sctv_pn 只是给页面内 catchup_crop.js 标节目名用, 页面自身不认也不影响。
+                val query = if (s0 > 0) buildString {
+                    append("?stime=").append(s0)
                     if (pname.isNotEmpty()) {
                         append("&sctv_pn=").append(Uri.encode(pname))
                     }
                 } else ""
-                val url = "https://tv.cctv.com/live/$slug/$hash"
+                val url = "https://tv.cctv.com/live/$slug/$query"
                 Log.i(TAG, "catchup overlay load $url (pname=$pname s0=$s0)")
                 wv.loadUrl(url)
             } catch (e: Throwable) {
